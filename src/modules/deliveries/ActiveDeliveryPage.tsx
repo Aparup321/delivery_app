@@ -20,6 +20,7 @@ import { DeliveryMap } from '../../components/deliveries/DeliveryMap'
 import { DeliveryChatDialog } from '../../components/deliveries/DeliveryChatDialog'
 import { DeliveryTimeline } from '../../components/deliveries/DeliveryTimeline'
 import { PaymentQr } from '../../components/deliveries/PaymentQr'
+import { PayoutUpiDialog } from '../../components/profile/PayoutUpiDialog'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import {
   demoDeliveryOtp,
@@ -36,6 +37,7 @@ import {
 import { formatCurrency, formatTime } from '../../utils/format'
 import { navigationUrl } from '../../utils/navigation'
 import { useDeliveryMessages } from '../../hooks/useDeliveryMessages'
+import { usePayoutUpi } from '../../hooks/usePayoutUpi'
 
 const issueReasons = [
   'Customer is unreachable',
@@ -86,12 +88,19 @@ export function ActiveDeliveryPage() {
   } = useApp()
   const [showIssues, setShowIssues] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  const [upiOpen, setUpiOpen] = useState(false)
   const [otp, setOtp] = useState('')
   const [otpError, setOtpError] = useState('')
   const [recipientName, setRecipientName] = useState('')
   const [handoverNote, setHandoverNote] = useState('')
   const [actionError, setActionError] = useState('')
   const { session } = useAuth()
+  const {
+    upiId: payoutUpi,
+    isSaving: payoutSaving,
+    error: payoutError,
+    save: savePayoutUpi,
+  } = usePayoutUpi()
   const deliveryChatId =
     activeDelivery?.documentId ?? activeDelivery?.id ?? ''
   const {
@@ -317,15 +326,6 @@ export function ActiveDeliveryPage() {
           </div>
         </Card>
 
-        {activeDelivery.paymentMode === 'UPI' && onboarding.upiId ? (
-          <PaymentQr
-            upiId={onboarding.upiId}
-            payeeName={onboarding.fullName}
-            amount={activeDelivery.orderValue}
-            reference={activeDelivery.id}
-          />
-        ) : null}
-
         <div>
           <Button
             fullWidth
@@ -437,6 +437,43 @@ export function ActiveDeliveryPage() {
                   'Ask the customer for the 4-digit code to close this delivery.',
                 )}
               />
+
+              {payoutUpi ? (
+                <div className="mt-3">
+                  <PaymentQr
+                    upiId={payoutUpi}
+                    payeeName={onboarding.fullName}
+                    amount={
+                      activeDelivery.paymentMode === 'Cash on delivery'
+                        ? activeDelivery.collectAmount
+                        : activeDelivery.paymentMode === 'UPI'
+                          ? activeDelivery.orderValue
+                          : undefined
+                    }
+                    reference={activeDelivery.id}
+                  />
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
+                    {t(
+                      'The customer can scan this to pay before showing the delivery code.',
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2.5">
+                  <p className="text-[11.5px] font-medium text-ink">
+                    {t('Add a payout UPI to show the payment QR.')}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    onClick={() => setUpiOpen(true)}
+                  >
+                    {t('Add payout UPI')}
+                  </Button>
+                </div>
+              )}
+
               <div className="mt-3">
                 <Input
                   label={t('Delivery OTP')}
@@ -585,6 +622,16 @@ export function ActiveDeliveryPage() {
             isLive={isLiveSession}
             onSend={send}
             onClose={() => setChatOpen(false)}
+          />
+        ) : null}
+
+        {upiOpen ? (
+          <PayoutUpiDialog
+            initialUpiId={payoutUpi}
+            isSaving={payoutSaving}
+            serverError={payoutError}
+            onSave={savePayoutUpi}
+            onClose={() => setUpiOpen(false)}
           />
         ) : null}
       </div>

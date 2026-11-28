@@ -275,6 +275,17 @@ const hindi: Record<string, string> = {
     'अपने बैंक खाते से जुड़ी UPI आईडी इस्तेमाल करें।',
   'You can change this for each withdrawal from the Earnings screen.':
     'आप कमाई स्क्रीन से हर निकासी के लिए इसे बदल सकते हैं।',
+  'Earnings, withdrawals and the payment QR use this UPI.':
+    'कमाई, निकासी और भुगतान QR इसी UPI का उपयोग करते हैं।',
+  'Not set': 'सेट नहीं है',
+  Add: 'जोड़ें',
+  'Save UPI': 'UPI सहेजें',
+  'You can change it any time.': 'आप इसे कभी भी बदल सकते हैं।',
+  'Add a payout UPI to show the payment QR.':
+    'भुगतान QR दिखाने के लिए पेआउट UPI जोड़ें।',
+  'Add payout UPI': 'पेआउट UPI जोड़ें',
+  'Your payout UPI could not be saved. Try again.':
+    'आपकी पेआउट UPI सहेजी नहीं जा सकी। फिर कोशिश करें।',
   'KYC & payout': 'KYC और भुगतान',
   'Your payment QR': 'आपका भुगतान QR',
   'Scan to pay this UPI ID': 'इस UPI आईडी पर भुगतान के लिए स्कैन करें',
@@ -292,6 +303,8 @@ const hindi: Record<string, string> = {
   'Verify delivery OTP': 'डिलीवरी OTP सत्यापित करें',
   'Ask the customer for the 4-digit code to close this delivery.':
     'डिलीवरी पूरी करने के लिए ग्राहक से 4 अंकों का कोड लें।',
+  'The customer can scan this to pay before showing the delivery code.':
+    'ग्राहक डिलीवरी कोड दिखाने से पहले भुगतान के लिए इसे स्कैन कर सकता है।',
   'Delivery OTP': 'डिलीवरी OTP',
   '4-digit code': '4 अंकों का कोड',
   'Demo build: use 4821 to complete the delivery.':
@@ -1130,6 +1143,17 @@ const bengali: Record<string, string> = {
     'আপনার নিজের ব্যাংক অ্যাকাউন্টের সাথে যুক্ত UPI আইডি ব্যবহার করুন।',
   'You can change this for each withdrawal from the Earnings screen.':
     'আয় স্ক্রিন থেকে প্রতিবার উত্তোলনের জন্য এটি বদলাতে পারেন।',
+  'Earnings, withdrawals and the payment QR use this UPI.':
+    'আয়, উত্তোলন ও পেমেন্ট QR এই UPI ব্যবহার করে।',
+  'Not set': 'সেট করা নেই',
+  Add: 'যোগ করুন',
+  'Save UPI': 'UPI সংরক্ষণ করুন',
+  'You can change it any time.': 'আপনি এটি যেকোনো সময় বদলাতে পারেন।',
+  'Add a payout UPI to show the payment QR.':
+    'পেমেন্ট QR দেখাতে পেআউট UPI যোগ করুন।',
+  'Add payout UPI': 'পেআউট UPI যোগ করুন',
+  'Your payout UPI could not be saved. Try again.':
+    'আপনার পেআউট UPI সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।',
   'KYC & payout': 'KYC ও পেআউট',
   'Your payment QR': 'আপনার পেমেন্ট QR',
   'Scan to pay this UPI ID': 'এই UPI আইডিতে পেমেন্ট করতে স্ক্যান করুন',
@@ -1147,6 +1171,8 @@ const bengali: Record<string, string> = {
   'Verify delivery OTP': 'ডেলিভারি OTP যাচাই করুন',
   'Ask the customer for the 4-digit code to close this delivery.':
     'ডেলিভারি শেষ করতে গ্রাহকের কাছ থেকে ৪ সংখ্যার কোড নিন।',
+  'The customer can scan this to pay before showing the delivery code.':
+    'গ্রাহক ডেলিভারি কোড দেখানোর আগে পেমেন্টের জন্য এটি স্ক্যান করতে পারেন।',
   'Delivery OTP': 'ডেলিভারি OTP',
   '4-digit code': '৪ সংখ্যার কোড',
   'Demo build: use 4821 to complete the delivery.':

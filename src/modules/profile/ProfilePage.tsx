@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   BadgeCheck,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Phone,
   Star,
   Truck,
+  Wallet,
 } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Avatar } from '../../components/common/Avatar'
@@ -19,11 +21,13 @@ import { Card } from '../../components/common/Card'
 import { IconTile } from '../../components/common/IconTile'
 import { Select } from '../../components/common/Select'
 import { Toggle } from '../../components/common/Toggle'
+import { PayoutUpiDialog } from '../../components/profile/PayoutUpiDialog'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import { mediaUploadsEnabled } from '../../config/media'
 import { useApp } from '../../context/app-store'
 import { useAuth } from '../../context/auth'
 import { useLanguage } from '../../context/language'
+import { usePayoutUpi } from '../../hooks/usePayoutUpi'
 import { publishPartnerLocation } from '../../services/deliverySync'
 import { languageOptions } from '../../i18n/translations'
 import type { Language } from '../../i18n/translations'
@@ -40,6 +44,8 @@ export function ProfilePage() {
     setRequestAlertsEnabled,
   } = useApp()
   const { language, setLanguage, t } = useLanguage()
+  const { upiId, isSaving, error: upiError, save } = usePayoutUpi()
+  const [upiOpen, setUpiOpen] = useState(false)
 
   const displayName = onboarding.fullName.trim() || t('Partner')
   const detailsSaved =
@@ -156,6 +162,32 @@ export function ProfilePage() {
             </span>
             <ChevronRight className="size-4 text-ink-soft" aria-hidden="true" />
           </button>
+        </Card>
+
+        <Card padding="md">
+          <div className="flex items-center gap-3">
+            <IconTile size="sm">
+              <Wallet className="size-4" aria-hidden="true" />
+            </IconTile>
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] font-semibold text-ink">
+                {t('Payout UPI')}
+              </p>
+              <p className="mt-0.5 truncate text-[11.5px] text-ink-muted">
+                {upiId || t('Not set')}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setUpiOpen(true)}
+            >
+              {upiId ? t('Change') : t('Add')}
+            </Button>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
+            {t('Earnings, withdrawals and the payment QR use this UPI.')}
+          </p>
         </Card>
 
         <Card padding="md">
@@ -353,6 +385,16 @@ export function ProfilePage() {
             {t('Sign out')}
           </Button>
         </Card>
+
+        {upiOpen ? (
+          <PayoutUpiDialog
+            initialUpiId={upiId}
+            isSaving={isSaving}
+            serverError={upiError}
+            onSave={save}
+            onClose={() => setUpiOpen(false)}
+          />
+        ) : null}
 
         <p className="px-1 text-center text-[11px] text-ink-soft">
           {t('Fafo Delivery Partner App · Prototype build')}
