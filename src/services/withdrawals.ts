@@ -163,7 +163,7 @@ export function subscribePartnerWithdrawals(
   )
 }
 
-function newRequestId(): string {
+export function createWithdrawalRequestId(): string {
   const suffix = Math.random().toString(36).slice(2, 5).toUpperCase()
   return `#WD-${Date.now().toString(36).toUpperCase()}${suffix}`
 }
@@ -178,14 +178,17 @@ export async function requestWithdrawal(
     amount,
     upiId,
     isLive,
+    requestId,
   }: {
     amount: number
     upiId: string
     isLive: boolean
+    /** Stable across retries so a failed response cannot duplicate a request. */
+    requestId?: string
   },
 ): Promise<WithdrawalRequest> {
   const request: WithdrawalRequest = {
-    id: newRequestId(),
+    id: requestId?.trim() || createWithdrawalRequestId(),
     amount,
     upiId,
     status: 'requested',

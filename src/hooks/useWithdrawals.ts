@@ -49,7 +49,11 @@ export function useWithdrawals({ uid, isLive }: UseWithdrawalsOptions) {
   }, [uid, isLive])
 
   const submit = useCallback(
-    async (amount: number, upiId: string): Promise<WithdrawalRequest | null> => {
+    async (
+      amount: number,
+      upiId: string,
+      requestId?: string,
+    ): Promise<WithdrawalRequest | null> => {
       setError('')
 
       if (!uid) {
@@ -66,6 +70,7 @@ export function useWithdrawals({ uid, isLive }: UseWithdrawalsOptions) {
           amount,
           upiId,
           isLive,
+          requestId,
         })
         setLastUpiId(upiId)
 

@@ -686,8 +686,8 @@ export function EarningsPage() {
           isSubmitting={isSubmitting}
           submitError={withdrawalError}
           onClose={() => setWithdrawOpen(false)}
-          onSubmit={async (amount, upiId) => {
-            const request = await submit(amount, upiId)
+          onSubmit={async (amount, upiId, requestId) => {
+            const request = await submit(amount, upiId, requestId)
 
             if (request) {
               updateOnboarding({ upiId })

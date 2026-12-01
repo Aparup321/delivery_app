@@ -10,6 +10,7 @@ import { useLanguage } from '../../context/language'
 import { useModalFocus } from '../../hooks/useModalFocus'
 import { OTP_LENGTH } from '../../mock/auth'
 import { DEMO_WITHDRAWAL_OTP } from '../../mock/withdrawals'
+import { createWithdrawalRequestId } from '../../services/withdrawals'
 import type { WithdrawalRequest } from '../../types/withdrawal'
 import { formatCurrency } from '../../utils/format'
 
@@ -31,6 +32,7 @@ export interface WithdrawDialogProps {
   onSubmit: (
     amount: number,
     upiId: string,
+    requestId: string,
   ) => Promise<WithdrawalRequest | null>
 }
 
@@ -56,6 +58,8 @@ export function WithdrawDialog({
   const [otp, setOtp] = useState('')
   const [error, setError] = useState<DialogError | null>(null)
   const [requestId, setRequestId] = useState('')
+  // One id per dialog keeps a retry from creating a second payout request.
+  const requestKeyRef = useRef(createWithdrawalRequestId())
 
   const close = () => {
     if (!isSubmitting) {
@@ -117,7 +121,11 @@ export function WithdrawDialog({
       return
     }
 
-    const request = await onSubmit(amountValue, upiId.trim())
+    const request = await onSubmit(
+      amountValue,
+      upiId.trim(),
+      requestKeyRef.current,
+    )
 
     if (request) {
       setRequestId(request.id)
