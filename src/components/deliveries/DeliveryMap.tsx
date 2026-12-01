@@ -6,6 +6,7 @@ import 'leaflet/dist/leaflet.css'
 import { useLanguage } from '../../context/language'
 import type { DeliveryLocation, DeliveryStop } from '../../types/delivery'
 import { distanceMeters, isValidCoordinate } from '../../utils/geo'
+import { fetchWithTimeout } from '../../utils/fetchWithTimeout'
 
 /**
  * OSM-compatible tiles. The public OpenStreetMap servers have no production
@@ -64,7 +65,7 @@ async function fetchRoute(
     `?overview=full&geometries=geojson`
 
   try {
-    const response = await fetch(url, { signal })
+    const response = await fetchWithTimeout(url, { signal })
 
     if (!response.ok) {
       return null

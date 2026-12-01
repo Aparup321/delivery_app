@@ -37,6 +37,7 @@ import {
 import { formatCurrency, formatTime } from '../../utils/format'
 import { navigationUrl } from '../../utils/navigation'
 import { useDeliveryMessages } from '../../hooks/useDeliveryMessages'
+import { useNow } from '../../hooks/useNow'
 import { usePayoutUpi } from '../../hooks/usePayoutUpi'
 
 const issueReasons = [
@@ -46,6 +47,9 @@ const issueReasons = [
   'Order was damaged',
   'Vehicle breakdown',
 ]
+
+/** A fix older than this is shown as stale, not as a live position. */
+const STALE_LOCATION_MS = 2 * 60 * 1000
 
 const trackingStatusLabels: Record<TrackingStatus, string> = {
   idle: 'Location sharing off',
@@ -101,6 +105,12 @@ export function ActiveDeliveryPage() {
     error: payoutError,
     save: savePayoutUpi,
   } = usePayoutUpi()
+  const now = useNow(15_000)
+  const locationAgeMs = trackingPosition
+    ? now - new Date(trackingPosition.updatedAt).getTime()
+    : null
+  const isLocationStale =
+    locationAgeMs !== null && locationAgeMs > STALE_LOCATION_MS
   const deliveryChatId =
     activeDelivery?.documentId ?? activeDelivery?.id ?? ''
   const {
@@ -372,16 +382,28 @@ export function ActiveDeliveryPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <Badge
-                    tone={trackingStatusTones[trackingStatus]}
+                    tone={
+                      isLocationStale
+                        ? 'warning'
+                        : trackingStatusTones[trackingStatus]
+                    }
                     size="sm"
                   >
-                    {t(trackingStatusLabels[trackingStatus])}
+                    {t(
+                      isLocationStale
+                        ? 'Your last location may be stale'
+                        : trackingStatusLabels[trackingStatus],
+                    )}
                   </Badge>
                   {trackingPosition ? (
                     <p className="mt-1.5 text-[11px] text-ink-muted">
-                      {t('Updated {time}', {
-                        time: formatTime(trackingPosition.updatedAt, locale),
-                      })}
+                      {isLocationStale
+                        ? t('Last shared {time} · position may be outdated', {
+                            time: formatTime(trackingPosition.updatedAt, locale),
+                          })
+                        : t('Updated {time}', {
+                            time: formatTime(trackingPosition.updatedAt, locale),
+                          })}
                     </p>
                   ) : null}
                 </div>

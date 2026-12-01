@@ -7,6 +7,8 @@
  * `VITE_GEOCODE_API_BASE` points production at a self-hosted or commercial
  * Photon-compatible provider. Search requests are debounced by the caller.
  */
+import { fetchWithTimeout } from '../utils/fetchWithTimeout'
+
 const GEOCODE_API_BASE = (
   import.meta.env.VITE_GEOCODE_API_BASE ?? 'https://photon.komoot.io'
 ).replace(/\/$/, '')
@@ -109,7 +111,7 @@ export async function searchAddresses(
     `&limit=${limit}&lang=en`
 
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       signal,
       headers: { Accept: 'application/json' },
     })
@@ -149,7 +151,7 @@ export async function reverseGeocode(
     '&limit=1&lang=en'
 
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       signal,
       headers: { Accept: 'application/json' },
     })
