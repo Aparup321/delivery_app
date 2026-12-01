@@ -60,7 +60,8 @@ function toNotification(data: unknown): AppNotification | null {
     type !== 'request' &&
     type !== 'account' &&
     type !== 'delivery' &&
-    type !== 'payment'
+    type !== 'payment' &&
+    type !== 'support'
   ) {
     return null
   }

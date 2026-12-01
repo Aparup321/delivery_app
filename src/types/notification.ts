@@ -1,4 +1,9 @@
-export type NotificationType = 'request' | 'account' | 'delivery' | 'payment'
+export type NotificationType =
+  | 'request'
+  | 'account'
+  | 'delivery'
+  | 'payment'
+  | 'support'
 
 export interface AppNotification {
   id: string

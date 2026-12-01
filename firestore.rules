@@ -392,7 +392,7 @@ service cloud.firestore {
           'createdAt', 'readAt', 'updatedAt'
         ])
         && request.resource.data.type in [
-          'request', 'account', 'delivery'
+          'request', 'account', 'delivery', 'payment', 'support'
         ]
         && maxText(request.resource.data.notificationId, 160)
         && maxText(request.resource.data.title, 160)
@@ -403,7 +403,7 @@ service cloud.firestore {
         // each one is length-bounded: the schema must not accept near-document
         // sized values that the console would later render.
         && request.resource.data.vars.keys().hasOnly([
-          'id', 'category', 'pickup', 'drop', 'reason'
+          'id', 'category', 'pickup', 'drop', 'reason', 'amount', 'upi'
         ])
         && (!request.resource.data.vars.keys().hasAny(['id'])
           || maxText(request.resource.data.vars.get('id', ''), 160))
@@ -415,6 +415,10 @@ service cloud.firestore {
           || maxText(request.resource.data.vars.get('drop', ''), 160))
         && (!request.resource.data.vars.keys().hasAny(['reason'])
           || maxText(request.resource.data.vars.get('reason', ''), 400))
+        && (!request.resource.data.vars.keys().hasAny(['amount'])
+          || maxText(request.resource.data.vars.get('amount', ''), 40))
+        && (!request.resource.data.vars.keys().hasAny(['upi'])
+          || maxText(request.resource.data.vars.get('upi', ''), 120))
         && maxText(request.resource.data.createdAt, 40)
         && (request.resource.data.readAt == null
           || maxText(request.resource.data.readAt, 40))

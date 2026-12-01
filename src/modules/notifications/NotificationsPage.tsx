@@ -1,4 +1,11 @@
-import { CheckCheck, Package, ShieldCheck, Truck, Wallet } from 'lucide-react'
+import {
+  CheckCheck,
+  LifeBuoy,
+  Package,
+  ShieldCheck,
+  Truck,
+  Wallet,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
@@ -15,6 +22,7 @@ const typeIcons: Record<NotificationType, LucideIcon> = {
   account: ShieldCheck,
   delivery: Truck,
   payment: Wallet,
+  support: LifeBuoy,
 }
 
 export function NotificationsPage() {
@@ -75,6 +83,8 @@ export function NotificationsPage() {
                         navigate('/profile')
                       } else if (notification.type === 'payment') {
                         navigate('/earnings')
+                      } else if (notification.type === 'support') {
+                        navigate('/support')
                       }
                     }}
                     aria-label={`${t(notification.title, notification.vars)}${notification.isRead ? '' : `, ${t('Unread')}`}`}

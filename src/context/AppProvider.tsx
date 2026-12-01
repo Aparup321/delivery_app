@@ -59,6 +59,7 @@ import {
   publishSupportTicket,
   subscribePartnerSupportTickets,
 } from '../services/supportTickets'
+import { subscribePartnerWithdrawals } from '../services/withdrawals'
 import {
   markAllPartnerNotificationsRead,
   markPartnerNotificationRead,
@@ -498,6 +499,11 @@ function AppDataProvider({
   const seenDeliveriesRef = useRef(new Map<string, string>())
   const deliveriesBaselinedRef = useRef(false)
   const lastAccountStatusRef = useRef<string | null>(null)
+  const lastApplicationStatusRef = useRef<string | null>(null)
+  const seenTicketStatusesRef = useRef(new Map<string, string>())
+  const ticketsBaselinedRef = useRef(false)
+  const seenWithdrawalStatusesRef = useRef(new Map<string, string>())
+  const withdrawalsBaselinedRef = useRef(false)
 
   const notificationsRef = useRef<AppNotification[]>([])
   const persistedNotificationIds = useRef<Set<string>>(new Set())
@@ -598,19 +604,57 @@ function AppDataProvider({
   }, [remoteEnabled, uid, isLoading])
 
   // Support tickets are stored for the operations console; the same feed keeps
-  // them visible here after a refresh.
+  // them visible here after a refresh and turns an Administrator resolution into
+  // a notification.
   useEffect(() => {
     if (!remoteEnabled || !uid || isLoading) {
       return
     }
 
-    let active = true
+    const control = { active: true }
     const unsubscribe = subscribePartnerSupportTickets(
       uid,
       (stored) => {
-        if (active) {
-          setTickets(stored)
+        if (!control.active) {
+          return
         }
+
+        const seen = seenTicketStatusesRef.current
+
+        if (!ticketsBaselinedRef.current) {
+          for (const ticket of stored) {
+            seen.set(ticket.id, ticket.status)
+          }
+          ticketsBaselinedRef.current = true
+          setTickets(stored)
+          return
+        }
+
+        const fresh: AppNotification[] = []
+
+        for (const ticket of stored) {
+          const previous = seen.get(ticket.id)
+          seen.set(ticket.id, ticket.status)
+
+          if (
+            previous !== undefined &&
+            previous !== 'Resolved' &&
+            ticket.status === 'Resolved'
+          ) {
+            fresh.push({
+              id: `live-ticket-resolved-${ticket.id}-${ticket.updatedAt ?? ticket.createdAt}`,
+              type: 'support',
+              title: 'Your support ticket was resolved',
+              body: 'Ticket {id} is resolved. Open Support to review it.',
+              vars: { id: ticket.id },
+              at: new Date().toISOString(),
+              isRead: false,
+            })
+          }
+        }
+
+        setTickets(stored)
+        addLiveNotifications(fresh)
       },
       () => {
         // The locally submitted ticket remains visible if the feed fails.
@@ -618,10 +662,83 @@ function AppDataProvider({
     )
 
     return () => {
-      active = false
+      control.active = false
       unsubscribe()
     }
-  }, [remoteEnabled, uid, isLoading])
+  }, [addLiveNotifications, remoteEnabled, uid, isLoading])
+
+  // Payout decisions arrive on the same live feed the Earnings page reads. A
+  // status change from the operations console becomes a notification.
+  useEffect(() => {
+    if (!remoteEnabled || !uid || isLoading) {
+      return
+    }
+
+    const control = { active: true }
+    const unsubscribe = subscribePartnerWithdrawals(
+      uid,
+      (withdrawals) => {
+        if (!control.active) {
+          return
+        }
+
+        const seen = seenWithdrawalStatusesRef.current
+
+        if (!withdrawalsBaselinedRef.current) {
+          for (const withdrawal of withdrawals) {
+            seen.set(withdrawal.id, withdrawal.status)
+          }
+          withdrawalsBaselinedRef.current = true
+          return
+        }
+
+        const fresh: AppNotification[] = []
+
+        for (const withdrawal of withdrawals) {
+          const previous = seen.get(withdrawal.id)
+          seen.set(withdrawal.id, withdrawal.status)
+
+          if (previous === undefined || previous === withdrawal.status) {
+            continue
+          }
+
+          const amount = `₹${withdrawal.amount.toLocaleString('en-IN')}`
+
+          if (withdrawal.status === 'paid') {
+            fresh.push({
+              id: `live-withdrawal-paid-${withdrawal.id}-${withdrawal.updatedAt}`,
+              type: 'payment',
+              title: 'Payment approved',
+              body: '{amount} was sent to {upi}. Check Earnings for the status.',
+              vars: { amount, upi: withdrawal.upiId },
+              at: new Date().toISOString(),
+              isRead: false,
+            })
+          } else if (withdrawal.status === 'rejected') {
+            fresh.push({
+              id: `live-withdrawal-rejected-${withdrawal.id}-${withdrawal.updatedAt}`,
+              type: 'payment',
+              title: 'Payment request rejected',
+              body: 'Request {id} was rejected. Open Earnings for details.',
+              vars: { id: withdrawal.id },
+              at: new Date().toISOString(),
+              isRead: false,
+            })
+          }
+        }
+
+        addLiveNotifications(fresh)
+      },
+      () => {
+        // The Earnings page already surfaces its own load error.
+      },
+    )
+
+    return () => {
+      control.active = false
+      unsubscribe()
+    }
+  }, [addLiveNotifications, remoteEnabled, uid, isLoading])
 
   // A ref keeps the stale-snapshot guard without a mutable closure variable.
   const accountWatcherActiveRef = useRef(true)
@@ -649,10 +766,33 @@ function AppDataProvider({
           // Administrator decisions become notifications. The first snapshot
           // only records the baseline so a reload never replays old decisions.
           const previousStatus = lastAccountStatusRef.current
+          const previousApplicationStatus = lastApplicationStatusRef.current
           lastAccountStatusRef.current = snapshot.accountStatus
+          lastApplicationStatusRef.current = snapshot.applicationStatus
+
+          const kycApproved =
+            previousApplicationStatus !== null &&
+            previousApplicationStatus !== 'approved' &&
+            snapshot.applicationStatus === 'approved'
+
+          if (kycApproved) {
+            addLiveNotifications([
+              {
+                id: `live-kyc-approved-${snapshot.statusUpdatedAt ?? ''}`,
+                type: 'account',
+                title: 'Your KYC was approved',
+                body:
+                  snapshot.accountStatus === 'active'
+                    ? 'Your documents passed verification. You can now go online and receive delivery requests.'
+                    : 'Your documents passed verification.',
+                at: new Date().toISOString(),
+                isRead: false,
+              },
+            ])
+          }
 
           if (previousStatus !== null && previousStatus !== snapshot.accountStatus) {
-            if (snapshot.accountStatus === 'active') {
+            if (snapshot.accountStatus === 'active' && !kycApproved) {
               addLiveNotifications([
                 {
                   id: `live-account-active-${snapshot.statusUpdatedAt ?? ''}`,

@@ -16,4 +16,6 @@ export interface SupportTicket {
   status: TicketStatus
   priority?: TicketPriority
   createdAt: string
+  /** Last change; used to keep resolution notifications idempotent. */
+  updatedAt?: string
 }

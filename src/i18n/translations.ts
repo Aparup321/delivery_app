@@ -885,6 +885,22 @@ const hindi: Record<string, string> = {
     'यह अनुरोध समाप्त हो गया या दूसरे पार्टनर को दे दिया गया।',
   'On a delivery': 'डिलीवरी पर हैं',
   'Updated {time}': '{time} पर अपडेट हुआ',
+  'Your last location may be stale': 'आपका पिछला स्थान पुराना हो सकता है',
+  'Last shared {time} · position may be outdated':
+    'अंतिम बार {time} पर साझा किया गया · स्थान पुराना हो सकता है',
+  'Your KYC was approved': 'आपका KYC स्वीकृत हो गया',
+  'Your documents passed verification. You can now go online and receive delivery requests.':
+    'आपके दस्तावेज़ सत्यापित हो गए। अब आप ऑनलाइन जा सकते हैं और डिलीवरी अनुरोध प्राप्त कर सकते हैं।',
+  'Your documents passed verification.': 'आपके दस्तावेज़ सत्यापित हो गए।',
+  'Your support ticket was resolved': 'आपका सहायता टिकट हल हो गया',
+  'Ticket {id} is resolved. Open Support to review it.':
+    'टिकट {id} हल हो गया है। समीक्षा के लिए सहायता खोलें।',
+  'Payment approved': 'भुगतान स्वीकृत',
+  'Payment request rejected': 'भुगतान अनुरोध अस्वीकृत',
+  '{amount} was sent to {upi}. Check Earnings for the status.':
+    '{amount} {upi} पर भेजा गया। स्थिति के लिए कमाई देखें।',
+  'Request {id} was rejected. Open Earnings for details.':
+    'अनुरोध {id} अस्वीकृत हुआ। विवरण के लिए कमाई खोलें।',
 }
 
 const bengali: Record<string, string> = {
@@ -1753,6 +1769,22 @@ const bengali: Record<string, string> = {
     'এই অনুরোধের মেয়াদ শেষ হয়েছে বা অন্য পার্টনারকে দেওয়া হয়েছে।',
   'On a delivery': 'ডেলিভারিতে আছেন',
   'Updated {time}': '{time} এ আপডেট হয়েছে',
+  'Your last location may be stale': 'আপনার শেষ অবস্থান পুরোনো হতে পারে',
+  'Last shared {time} · position may be outdated':
+    'শেষ {time}-এ শেয়ার করা হয়েছে · অবস্থান পুরোনো হতে পারে',
+  'Your KYC was approved': 'আপনার KYC অনুমোদিত হয়েছে',
+  'Your documents passed verification. You can now go online and receive delivery requests.':
+    'আপনার নথি যাচাই হয়েছে। আপনি এখন অনলাইনে গিয়ে ডেলিভারি অনুরোধ পেতে পারেন।',
+  'Your documents passed verification.': 'আপনার নথি যাচাই হয়েছে।',
+  'Your support ticket was resolved': 'আপনার সহায়তা টিকিট সমাধান হয়েছে',
+  'Ticket {id} is resolved. Open Support to review it.':
+    'টিকিট {id} সমাধান হয়েছে। পর্যালোচনার জন্য সহায়তা খুলুন।',
+  'Payment approved': 'পেমেন্ট অনুমোদিত',
+  'Payment request rejected': 'পেমেন্ট অনুরোধ প্রত্যাখ্যাত',
+  '{amount} was sent to {upi}. Check Earnings for the status.':
+    '{amount} {upi}-তে পাঠানো হয়েছে। অবস্থার জন্য আয় দেখুন।',
+  'Request {id} was rejected. Open Earnings for details.':
+    'অনুরোধ {id} প্রত্যাখ্যাত হয়েছে। বিস্তারিতের জন্য আয় খুলুন।',
 }
 
 export const translations: Record<Exclude<Language, 'en'>, Record<string, string>> =
