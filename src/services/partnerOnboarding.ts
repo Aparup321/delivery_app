@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { auth, db, storage } from '../firebase'
+import { mediaUploadsEnabled } from '../config/media'
 import { initialOnboarding } from '../mock/onboarding'
 import type {
   DocumentKey,
@@ -391,9 +392,13 @@ export async function savePartnerOnboarding({
     throw new PartnerSubmissionBlockedError()
   }
 
-  const storageAvailable = skipUploads
-    ? false
-    : await isStorageBucketAvailable()
+  // The current test build has no media storage. Bypass the Storage probe and
+  // every upload call entirely; KYC numbers and the optional small profile
+  // preview are submitted as text/metadata instead.
+  const storageAvailable =
+    skipUploads || !mediaUploadsEnabled
+      ? false
+      : await isStorageBucketAvailable()
   const submittedAt = new Date().toISOString()
   const statusUpdatedAt = submittedAt
   let profilePhoto: UploadedFile | null = null

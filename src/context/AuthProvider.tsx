@@ -17,6 +17,7 @@ import {
   hasSignedOutFlag,
   markSignedOut,
 } from '../utils/sessionFlag'
+import { clearPartnerLocalData } from '../utils/localData'
 import { AuthContext } from './auth'
 import type { Session } from './auth'
 
@@ -385,6 +386,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session?.phone, connectToFirebase])
 
   const signOut = useCallback(async () => {
+    clearPartnerLocalData({
+      phone: session?.phone ?? null,
+      uid: session?.uid ?? null,
+    })
     restoreAllowed.current = false
     clearSessionMarker()
     markSignedOut()
@@ -397,7 +402,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       setFirebaseErrorCode('auth/sign-out-failed')
     }
-  }, [])
+  }, [session?.phone, session?.uid])
 
   const firebase = useMemo(
     () => ({

@@ -348,6 +348,18 @@ function AppDataProvider({
       return
     }
 
+    // A submitted or reviewed application no longer needs a local draft. Remove
+    // the stored copy so identity, KYC and payout data do not outlive the
+    // application on this device.
+    if (onboarding.status !== 'draft') {
+      try {
+        window.localStorage.removeItem(onboardingKey(phone))
+      } catch {
+        // Storage can be blocked; nothing else to do.
+      }
+      return
+    }
+
     // Typing updates onboarding on every keystroke. Persisting the whole draft
     // synchronously (including a photo preview) blocks the input on mobile, so
     // wait until the partner pauses before writing to localStorage.
