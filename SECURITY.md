@@ -184,17 +184,28 @@ Before launch:
   in `localStorage`. That cache can contain customer and partner personal data.
   It is scoped to the browser profile; sign out and clear site data when the
   console is used on a shared machine.
-- The partner app keeps an onboarding draft in `localStorage`, including the
-  entered name, address, bank account details, Aadhaar/PAN numbers and document
-  file names. It is device-local and is not sent until submission, but any
-  script on the origin (or anyone with the unlocked device) can read it. Clear
-  browser data after testing on a shared device.
+- The partner app keeps an onboarding draft in `localStorage` only while the
+  application is still a draft. That draft can contain name, address, payout UPI,
+  Aadhaar/PAN numbers and document file names. It is device-local and is not sent
+  until submission. Once the application leaves `draft`, the key is removed, and
+  explicit sign-out clears the draft, phone mapping, saved UPI, demo withdrawals
+  and demo chat. Any script on the origin or anyone with the unlocked device can
+  still read the data during an active draft; clear browser data after testing on
+  a shared device.
 - `dropOtp` is stored on the delivery document. Firestore rules are
   document-level, so the assigned partner can technically read the field before
   handover. A determined user can therefore bypass the client-side OTP check.
   The real fix is to keep the code in an administrator/server-only collection
   and verify it in a Cloud Function or trusted API. Until then, treat the OTP as
   a workflow guard, not a security control.
+- Cloud Functions are **not deployed** for this project yet: the Firebase project
+  is still on the Spark plan, and deployment requires Blaze. Server-side OTP
+  verification, server-side withdrawal validation, presence TTL and FCM are
+  therefore outstanding backend work, not client features that can be faked.
+  Client-side hardening already shipped: sensitive local data is cleared after
+  submission/sign-out, GPS fixes older than two minutes are marked stale, OSRM
+  and Photon calls time out after eight seconds, and a withdrawal dialog reuses
+  one request id across retries.
 - Customer phone numbers are shown only to the assigned partner; the console
   also stores a masked copy for display. Customer names, addresses and phone
   numbers are stored in delivery documents and the shared admin workflow.

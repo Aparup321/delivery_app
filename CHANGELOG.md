@@ -9,6 +9,21 @@ support fixtures remain mock for the offline prototype only.
 
 ### Added
 
+- **Security/reliability phase 1.** Sensitive local data is now removed when an
+  application leaves `draft` and on explicit sign-out (onboarding PII, phone
+  mapping, saved UPI, demo withdrawals and demo chat). The active-delivery screen
+  labels a GPS fix older than two minutes as stale instead of live. OSRM and
+  Photon requests abort after eight seconds with the existing fallback. The
+  withdrawal dialog reuses one request id across retries, preventing accidental
+  duplicate payout rows; server-side balance validation remains a backend task.
+- **Admin action notifications.** KYC approval now creates an in-app account
+  notification (even when the account status was already active), a resolved
+  support ticket creates a Support-linked notification, and a payout marked
+  `paid` or `rejected` in operations creates an Earnings-linked payment
+  notification. Each feed is baselined on its first snapshot so reloads do not
+  replay old events; notifications persist with the new `support`/`payment`
+  types and are deep-linked from the bell. Firestore rules were deployed for the
+  new types and payout template variables.
 - **Address suggestions, customer chat and a clearer cancel action.** Typing in
   the onboarding search box now shows Photon/OSM address suggestions after three
   characters (debounced); choosing one moves the pin, zooms the map and fills

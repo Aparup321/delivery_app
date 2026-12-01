@@ -538,7 +538,9 @@ their service layer is added:
   registration fields are shared with the vehicle step. Draft progress is
   stored under `fafo.partner.onboarding.<phone>`, one draft per verified number.
   Draft writes are debounced by 400 ms so typing does not block on serializing
-  the whole application (including a photo preview) on every keystroke.
+  the whole application (including a photo preview) on every keystroke. Once the
+  status leaves `draft`, the stored draft is removed; sign-out clears the
+  onboarding draft, phone mapping, saved UPI, demo withdrawals and demo chat.
   The Training step lists five short modules, each with a 37–39 s portrait
   lesson video (thumbnail opens a full-screen player; every module is narrated
   in Hindi with a music bed), a key-point lesson, a
@@ -591,7 +593,9 @@ their service layer is added:
   live partner markers, a solid pickup→drop route, a dotted route from the
   partner to the pickup — or to the drop after pickup — that re-routes once they
   move 500 m, and a follow-my-location control that fits
-  once per delivery), a full-width **Go to map with live route** button that
+  once per delivery; route and geocode requests abort after 8 seconds and show a
+  fallback message instead of loading forever), a full-width **Go to map with live
+  route** button that
   opens Google Maps (`dir_action=navigate`) to the current leg, external
   turn-by-turn navigation per leg, customer contact, issue reporting, a live
   location-sharing status chip (with the last successful GPS update time), and
@@ -617,13 +621,16 @@ their service layer is added:
   (`Available` / `On Delivery` / `Offline`) in step: presence publishes
   immediately when the switch changes, even when geolocation is denied or
   unavailable, and `lastLocation` / `lastLocationUpdatedAt` update as fixes
-  arrive. Availability flips immediately when a delivery starts or ends.
+  arrive. Availability flips immediately when a delivery starts or ends. A fix
+  older than two minutes is labelled **stale** in the active-delivery screen, so
+  an old position is never presented as current.
 - **Notifications** — live listeners turn real events into in-app
   notifications: new assigned offers, deliveries the Administrator cancels,
-  offers that expire or get reassigned, and account decisions (approved or
-  suspended). A new offer also opens a global Accept/Reject overlay on every
+  offers that expire or get reassigned, KYC approval, support-ticket resolution,
+  payout approval/rejection, and account decisions (approved or suspended). A new
+  offer also opens a global Accept/Reject overlay on every
   screen, plays a generated chime and vibrates where supported; notification
-  rows deep-link to Orders, Profile or Earnings. Live notifications are
+  rows deep-link to Orders, Profile, Earnings or Support. Live notifications are
   persisted as text in `notifications/{uid_eventId}`, so the list and read state
   survive a reload; the Profile alert preference mutes sound/browser alerts but
   not the visual card. The first snapshot after load is a baseline, so reloads
@@ -660,8 +667,11 @@ their service layer is added:
   credit takes 24 hours. Submitting writes `payments/{uid_request}` with status
   `requested` and, in the same batch, a `support_tickets` row with
   `priority: 'High'`, so operations sees it in the existing ticket feed. The
-  withdrawal list is an `onSnapshot`, so processing/paid/rejected updates appear
-  without a reload; demo sessions persist the list in `localStorage`. The
+  dialog keeps one request id across retries, preventing a failed response from
+  creating a duplicate row; server-side balance validation is still required
+  before settlement. The withdrawal list is an `onSnapshot`, so
+  processing/paid/rejected updates appear without a reload; demo sessions persist
+  the list in `localStorage`. The
   delivered-delivery details sheet shows the payout UPI as a locally generated
   QR (no QR service), with the collect amount for cash-on-delivery jobs. Payouts
   and incentives remain labelled demo/empty until settlement is connected. Every

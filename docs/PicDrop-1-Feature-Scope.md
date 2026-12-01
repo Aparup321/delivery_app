@@ -363,6 +363,21 @@ Nomad • PicDrop · Requirements draft · 6 November 2026
   back button beside its title that returns to the number step. The number is
   carried in router state and prefilled for editing, and the intended post-login
   route survives both the back button and the **Change number** link.
+- **2026-12-01 — M37: admin action notifications.** KYC approval
+  (`applicationStatus` → approved) now creates an account notification even if
+  the account was already active. Resolving a `support_tickets` row creates a
+  Support notification, and a payout changing to `paid` or `rejected` creates an
+  Earnings notification. Every feed baselines its first snapshot, so reloads do
+  not replay old events; the notification rules now permit `support`/`payment`
+  types and payout `amount`/`upi` variables, and the rules were deployed.
+- **2026-12-01 — M38: security/reliability phase 1.** Onboarding drafts are
+  removed once the status leaves `draft`; explicit sign-out clears the draft,
+  phone mapping, saved UPI, demo withdrawals and demo chat. The active-delivery
+  status now marks a position older than two minutes as stale instead of live.
+  OSRM route and Photon search/reverse requests time out after eight seconds.
+  Withdrawal requests reuse a stable id across retries, preventing accidental
+  duplicate rows; trusted balance validation, server-side OTP completion, FCM
+  and presence TTL remain backend phases.
 - **2026-11-28 — M36: address map, UPI and payout QR.** The personal step now
   pins the address on a Leaflet map with reverse geocoding, and the KYC step
   collects a payout UPI ID instead of bank account/IFSC (the passbook tile was
