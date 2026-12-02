@@ -15,7 +15,6 @@ const ActiveDeliveryPage = lazy(() => import('../modules/deliveries/ActiveDelive
 const HistoryPage = lazy(() => import('../modules/history/HistoryPage').then((module) => ({ default: module.HistoryPage })))
 const EarningsPage = lazy(() => import('../modules/earnings/EarningsPage').then((module) => ({ default: module.EarningsPage })))
 const ProfilePage = lazy(() => import('../modules/profile/ProfilePage').then((module) => ({ default: module.ProfilePage })))
-const EditDetailsPage = lazy(() => import('../modules/profile/EditDetailsPage').then((module) => ({ default: module.EditDetailsPage })))
 const ApplicationStatusPage = lazy(() => import('../modules/profile/ApplicationStatusPage').then((module) => ({ default: module.ApplicationStatusPage })))
 const NotificationsPage = lazy(() => import('../modules/notifications/NotificationsPage').then((module) => ({ default: module.NotificationsPage })))
 const SupportPage = lazy(() => import('../modules/support/SupportPage').then((module) => ({ default: module.SupportPage })))
@@ -48,7 +47,6 @@ export function AppRoutes() {
             <Route path="history" element={page(<HistoryPage />)} />
             <Route path="earnings" element={page(<EarningsPage />)} />
             <Route path="profile" element={page(<ProfilePage />)} />
-            <Route path="profile/edit" element={page(<EditDetailsPage />)} />
             <Route path="application-status" element={page(<ApplicationStatusPage />)} />
             <Route path="notifications" element={page(<NotificationsPage />)} />
             <Route path="support" element={page(<SupportPage />)} />

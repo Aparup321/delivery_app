@@ -214,6 +214,11 @@ Before launch:
   geometry. Those requests leave the app and are subject to the providers'
   policies. Use a self-hosted or contracted geocoder/router before handling real
   customer addresses at scale.
+- The payout-UPI change OTP and withdrawal OTP are fixed demo codes compared in
+  the browser (`123456`). They demonstrate the flow but do not prove possession
+  of the registered phone. Production must issue a short-lived challenge from a
+  trusted backend, rate-limit attempts, bind it to the authenticated partner and
+  the requested UPI change, and only then update the payout account.
 - If `VITE_DEMO_DELIVERY_OTP` is set in a production build, a fixed code can
   complete a delivery. Leave it unset in production.
 - No customer card or payment credentials are handled in this app. COD amounts

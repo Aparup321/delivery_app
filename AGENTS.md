@@ -639,14 +639,14 @@ their service layer is added:
   Function and is not built.
 - **History, earnings, notifications, support, profile** — searchable history,
   read/unread notifications, FAQ + ticket creation, and profile with documents,
-  language, alerts and sign-out. Profile → **Edit details** lets an onboarded
-  partner update email, address and vehicle details (stored on `partners/{uid}`
-  and `vehicles/{uid}`); the form validates only those fields, so an untouched
-  identity value such as the date of birth cannot block a save. Name, mobile
-  number and KYC numbers stay
-  locked to their verified values; the payout UPI changes only through a
-  withdrawal request. A declined offer stays `assigned` on the shared
-  document so the console can reassign it, but the partner's history treats it
+  language, alerts and sign-out. Partner details are read-only after onboarding:
+  email, address, city, PIN code and vehicle changes are no longer editable from
+  the app and need operations or support. Name, mobile number and KYC numbers
+  also stay locked to their verified values. The payout UPI remains editable
+  through its Profile control and the withdrawal flow; both require a demo OTP,
+  and the Profile dialog shows the registered number. A declined offer stays
+  `assigned` on the shared document so the console can reassign it, but the
+  partner's history treats it
   as a cancellation: a red **Cancelled by you** badge, the decline reason and ₹0
   earned, grouped under the Cancelled filter and excluded from delivered counts
   and earnings. Support tickets are read from and written to
@@ -719,9 +719,9 @@ their service layer is added:
   Function that fans out assignment events; only in-app notifications and
   background-tab system alerts exist.
 - Onboarding quiz, working shifts and service zones are not built. Post-onboarding
-  editing covers email, address and vehicle only; name, mobile and KYC numbers
-  remain read-only and need support, and the payout UPI changes only through a
-  withdrawal.
+  profile changes are not available in the app: email, address, vehicle, name,
+  mobile and KYC details need support or operations. The payout UPI remains
+  editable through its Profile control and the withdrawal flow.
 
 ### Verification (run before handing work back)
 
@@ -746,8 +746,8 @@ errors.
 3. Replace the demo OTP fallback (`4821`) with the backend-issued delivery code
    end to end, and add customer contact details to the console's offer when its
    privacy review permits.
-4. Add support-mediated editing for verified fields (name, mobile, KYC and bank);
-   email, address and vehicle are already editable from Profile.
+4. Add support-mediated profile editing for email, address, vehicle and verified
+   fields (name, mobile, KYC and bank).
 5. Design alignment for the remaining screens (history, support, profile).
 
 ### Working agreements that still apply

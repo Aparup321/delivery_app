@@ -7,8 +7,22 @@ support fixtures remain mock for the offline prototype only.
 
 ## [Unreleased]
 
+### Removed
+
+- **Profile detail editing.** Removed the **Edit details** entry, the
+  `/profile/edit` route and its form. Partner email, address, city, PIN code and
+  vehicle details remain visible on Profile but are read-only; the payout UPI,
+  language, alert preference, application status and sign-out are unchanged.
+  The unused profile-update service helper was removed with the page.
+
 ### Added
 
+- **Payout UPI OTP verification.** Changing or adding a payout UPI from Profile
+  or the active-delivery payment card now requires a six-digit code. The
+  verification step shows the masked registered number and, in this prototype,
+  accepts the demo code `123456`; no SMS is sent. Withdrawals keep their existing
+  OTP step. A production build must issue and verify the code on the backend for
+  the registered number and bind it to the requested UPI change.
 - **Security/reliability phase 1.** Sensitive local data is now removed when an
   application leaves `draft` and on explicit sign-out (onboarding PII, phone
   mapping, saved UPI, demo withdrawals and demo chat). The active-delivery screen

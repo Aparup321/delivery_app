@@ -389,6 +389,18 @@ Nomad • PicDrop · Requirements draft · 6 November 2026
   fields from the chosen result. The active delivery has a live **Message
   customer** chat stored under `deliveries/{id}/messages` for the ordering apps,
   and the issue action is renamed **Cancel delivery** with a reason list.
+- **2026-12-02 — M39: profile detail editing removed.** The Profile **Edit
+  details** entry and its `/profile/edit` form were removed. Email, address,
+  city, PIN code and vehicle details now remain read-only after onboarding, so
+  changes go through support or operations. The payout UPI control, language,
+  alert preference, application status and sign-out are unchanged.
+- **2026-12-02 — M40: payout UPI OTP verification.** Adding or changing the
+  payout UPI from Profile or the active-delivery payment card now requires a
+  six-digit verification step. The dialog shows the masked registered mobile
+  number and, for this prototype, accepts the demo OTP `123456`; no SMS is sent.
+  The withdrawal flow keeps its own existing OTP step. Production must replace
+  both client-side demo checks with a backend-issued challenge bound to the
+  registered number and the requested UPI change.
 
 
 

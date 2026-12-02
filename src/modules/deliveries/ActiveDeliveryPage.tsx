@@ -650,6 +650,7 @@ export function ActiveDeliveryPage() {
         {upiOpen ? (
           <PayoutUpiDialog
             initialUpiId={payoutUpi}
+            phone={session?.phone ?? ''}
             isSaving={payoutSaving}
             serverError={payoutError}
             onSave={savePayoutUpi}

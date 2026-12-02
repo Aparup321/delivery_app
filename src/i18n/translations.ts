@@ -557,7 +557,6 @@ const hindi: Record<string, string> = {
     'साइकिल के लिए लाइसेंस या पंजीकरण संख्या नहीं चाहिए।',
   'Vehicle model': 'वाहन मॉडल',
   'Vehicle colour': 'वाहन का रंग',
-  'Edit details': 'विवरण संपादित करें',
   'Update your email, address and vehicle':
     'अपना ईमेल, पता और वाहन अपडेट करें',
   'Contact details': 'संपर्क विवरण',
@@ -575,7 +574,6 @@ const hindi: Record<string, string> = {
   'Your driving licence is missing or invalid. Contact support before switching to a bike or scooter.':
     'आपका ड्राइविंग लाइसेंस मौजूद नहीं है या अमान्य है। बाइक या स्कूटर चुनने से पहले सहायता से संपर्क करें।',
   'Save changes': 'बदलाव सहेजें',
-  'Your details were updated.': 'आपका विवरण अपडेट हो गया।',
   'Could not save your details. Check your connection and try again.':
     'आपका विवरण सहेजा नहीं जा सका। कनेक्शन जांचें और फिर कोशिश करें।',
   'Training & Onboarding': 'प्रशिक्षण और ऑनबोर्डिंग',
@@ -1441,7 +1439,6 @@ const bengali: Record<string, string> = {
     'সাইকেলের জন্য লাইসেন্স বা নিবন্ধন নম্বর লাগে না।',
   'Vehicle model': 'যানবাহনের মডেল',
   'Vehicle colour': 'যানবাহনের রঙ',
-  'Edit details': 'বিবরণ সম্পাদনা করুন',
   'Update your email, address and vehicle':
     'আপনার ইমেল, ঠিকানা ও যানবাহন হালনাগাদ করুন',
   'Contact details': 'যোগাযোগের বিবরণ',
@@ -1459,7 +1456,6 @@ const bengali: Record<string, string> = {
   'Your driving licence is missing or invalid. Contact support before switching to a bike or scooter.':
     'আপনার ড্রাইভিং লাইসেন্স নেই বা অবৈধ। বাইক বা স্কুটার বাছাই করার আগে সহায়তার সঙ্গে যোগাযোগ করুন।',
   'Save changes': 'পরিবর্তন সংরক্ষণ করুন',
-  'Your details were updated.': 'আপনার বিবরণ হালনাগাদ হয়েছে।',
   'Could not save your details. Check your connection and try again.':
     'আপনার বিবরণ সংরক্ষণ করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
   'Training & Onboarding': 'প্রশিক্ষণ ও অনবোর্ডিং',

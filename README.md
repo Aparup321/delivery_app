@@ -89,13 +89,14 @@ material for the project and are not part of the deployed application.
 | Earnings & payments | Today/week/month totals, an animated Recharts trend and recent deliveries calculated from completed jobs; month uses 1-6, 7-12, 13-18, 19-24, 25-end buckets; bars show hover amounts and open that bucket's statements; recent jobs open the delivery details sheet; a withdrawal flow lets the partner enter an editable UPI ID, confirm a demo phone OTP and track the request live (one request id is reused across retries; an operations ticket is raised at High priority and credit is promised within 24 hours); payouts/incentives remain demo/empty | Built (live withdrawals; demo payouts) |
 | Notifications | Real-event in-app notifications persisted in Firestore with read state and deep links; covers assigned offers, cancellations, KYC approval, resolved support tickets, payout approval/rejection and account decisions; a new offer also opens a global Accept/Reject alert; background tab gets a system alert | Built (live) |
 | Help & support | FAQs, ticket submission, live ticket feed and status updates; delivery issues create a ticket automatically | Built (live tickets persisted; FAQs are static help content) |
-| Profile & settings | Partner details, post-onboarding email/address/vehicle editing, English/Hindi/Bengali language switching, persisted alert sound/vibration preference, application status and sign-out | Built (live partner record) |
+| Profile & settings | Read-only partner details after onboarding, payout UPI changes verified with a demo OTP to the registered number, English/Hindi/Bengali language switching, persisted alert sound/vibration preference, application status and sign-out | Built (live partner record; demo UPI OTP) |
 
 ### Demo access
 
 The demo OTP is the default verification path for now: enter any valid 10-digit
 Indian mobile number (for example `9832979005`) and use the code **`123456`**.
-No SMS is sent; the project's own OTP API will replace this step later.
+The same code verifies a payout UPI change and a withdrawal request. No SMS is
+sent; the project's own OTP API will replace these steps later.
 
 When `VITE_FIREBASE_*` is configured, accepting the demo code also signs the
 partner in with a **stable per-number Firebase demo account** (Email/Password,
