@@ -39,23 +39,32 @@ export interface AppContextValue {
   dashboardStats: DashboardStats
 
   requests: Delivery[]
+  /** Every accepted, not-yet-terminal order assigned to this partner. */
+  activeDeliveries: Delivery[]
+  /** The first active order, kept for existing single-order entry points. */
   activeDelivery: Delivery | null
   history: Delivery[]
   /**
-   * Accepts an assigned request. Resolves true when the delivery is now
-   * active; false means the offer expired or was taken by someone else.
+   * Accepts one request or every order in its Admin-grouped batch. Resolves
+   * true when the workload is now active; false means the offer expired, was
+   * taken by someone else, or the batch was incomplete.
    */
   acceptRequest: (id: string) => Promise<boolean>
+  /** Accepts a complete group, used by the batch request card. */
+  acceptRequests: (ids: string[]) => Promise<boolean>
   rejectRequest: (id: string, reason?: string) => Promise<void>
-  /** Advances the active delivery to its next milestone. */
-  advanceDelivery: () => Promise<boolean>
-  /** Verifies the customer's delivery code and closes the active job. */
+  /** Rejects every order in a complete group as one decision. */
+  rejectRequests: (ids: string[], reason?: string) => Promise<void>
+  /** Advances one active order to its next milestone. */
+  advanceDelivery: (deliveryId?: string) => Promise<boolean>
+  /** Verifies one order's delivery code and closes only that order. */
   completeDelivery: (
     otp: string,
     proof?: DeliveryCompletionProof,
+    deliveryId?: string,
   ) => Promise<boolean>
-  /** Cancels the active delivery with a reason. */
-  cancelDelivery: (reason: string) => Promise<boolean>
+  /** Cancels one active order with a reason. */
+  cancelDelivery: (reason: string, deliveryId?: string) => Promise<boolean>
 
   /**
    * The delivery action currently in flight, e.g. 'accept' or 'advance', or

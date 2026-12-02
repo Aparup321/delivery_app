@@ -22,7 +22,7 @@ import type {
   DeliveryProof,
   DeliveryStatus,
 } from '../types/delivery'
-import { nextDeliveryStatus } from '../utils/delivery'
+import { MAX_ACTIVE_ORDERS, nextDeliveryStatus } from '../utils/delivery'
 import {
   demoDeliveryOtp,
   demoDeliveryOtpEnabled,
@@ -36,6 +36,7 @@ export type DeliveryActionCode =
   | 'delivery/expired'
   | 'delivery/unavailable'
   | 'delivery/invalid-transition'
+  | 'delivery/invalid-batch'
   | 'delivery/no-otp'
   | 'firestore/permission-denied'
   | 'firestore/unavailable'
@@ -202,6 +203,15 @@ export function toDelivery(docId: string, data: unknown): Delivery | null {
   }
 
   const displayId = asText(record.displayId)
+  const batchId = asText(record.batchId) || undefined
+  const batchSize = Math.max(
+    0,
+    Math.round(asNumber(record.batchSize, Number.NaN)),
+  )
+  const batchSequence = Math.max(
+    0,
+    Math.round(asNumber(record.batchSequence, Number.NaN)),
+  )
   const expiresAt = asText(record.expiresAt) || undefined
   const proofRecord =
     typeof record.proof === 'object' && record.proof !== null
@@ -229,6 +239,12 @@ export function toDelivery(docId: string, data: unknown): Delivery | null {
   return {
     id: displayId || `#${docId}`,
     documentId: docId,
+    batchId,
+    batchSize: Number.isFinite(batchSize) && batchSize > 0 ? batchSize : undefined,
+    batchSequence:
+      Number.isFinite(batchSequence) && batchSequence > 0
+        ? batchSequence
+        : undefined,
     category: asCategory(record.category),
     pickup,
     destination,
@@ -419,6 +435,261 @@ export async function acceptAssignedDelivery(
         events: [...asEvents(data.events), { status: 'accepted', at: now }],
         updatedAt: now,
       })
+    })
+  } catch (error) {
+    throw firestoreError(error)
+  }
+}
+
+interface ValidatedBatch {
+  batchId: string
+  deliveries: Delivery[]
+}
+
+/**
+ * A batch is a set of independently stored deliveries assigned together. The
+ * expected size comes from dispatch, so the partner cannot accept a partial
+ * group when another child write is delayed.
+ */
+function validateBatch(deliveries: Delivery[]): ValidatedBatch {
+  const unique = new Map<string, Delivery>()
+
+  for (const delivery of deliveries) {
+    unique.set(delivery.documentId ?? delivery.id, delivery)
+  }
+
+  const items = [...unique.values()]
+  const batchId = asText(items[0]?.batchId)
+
+  if (items.length < 2) {
+    throw new DeliveryActionError(
+      'delivery/invalid-batch',
+      'A batch needs at least two orders. Refresh the request list.',
+    )
+  }
+
+  if (items.length > MAX_ACTIVE_ORDERS) {
+    throw new DeliveryActionError(
+      'delivery/invalid-batch',
+      'This batch has more orders than you can carry at once.',
+    )
+  }
+
+  if (!batchId || items.some((delivery) => asText(delivery.batchId) !== batchId)) {
+    throw new DeliveryActionError(
+      'delivery/invalid-batch',
+      'These orders do not belong to the same batch. Refresh the request list.',
+    )
+  }
+
+  const sizes = items.map((delivery) =>
+    Math.round(asNumber(delivery.batchSize, Number.NaN)),
+  )
+
+  if (
+    sizes.some(
+      (size) => !Number.isFinite(size) || size !== items.length,
+    )
+  ) {
+    throw new DeliveryActionError(
+      'delivery/invalid-batch',
+      'This batch is incomplete. Wait for every order before accepting it.',
+    )
+  }
+
+  return {
+    batchId,
+    deliveries: [...items].sort((left, right) => {
+      const leftSequence = left.batchSequence ?? 0
+      const rightSequence = right.batchSequence ?? 0
+      return leftSequence - rightSequence
+    }),
+  }
+}
+
+/**
+ * Accepts every order in an Admin-grouped batch in one Firestore transaction.
+ * The whole group is accepted or nothing is changed. A retry after success is
+ * an idempotent no-op.
+ */
+export async function acceptAssignedBatch(
+  uid: string,
+  deliveries: Delivery[],
+): Promise<void> {
+  const batch = validateBatch(deliveries)
+
+  try {
+    const firestore = requireDb()
+    const refs = batch.deliveries.map(deliveryRef)
+    const now = new Date().toISOString()
+
+    await runTransaction(firestore, async (transaction) => {
+      const snapshots = []
+
+      for (const ref of refs) {
+        snapshots.push(await transaction.get(ref))
+      }
+
+      let alreadyAccepted = 0
+
+      for (const [index, snapshot] of snapshots.entries()) {
+        const data = snapshot.data() as Record<string, unknown> | undefined
+        const delivery = batch.deliveries[index]
+
+        if (!snapshot.exists() || !data) {
+          throw new DeliveryActionError(
+            'delivery/not-found',
+            'One of these orders is no longer available.',
+          )
+        }
+
+        if (asText(data.partnerUid) !== uid) {
+          throw new DeliveryActionError(
+            'delivery/not-assigned',
+            'These orders are no longer offered to you. The list will refresh in a moment.',
+          )
+        }
+
+        if (
+          asText(data.batchId) !== batch.batchId ||
+          Math.round(asNumber(data.batchSize, 0)) !== batch.deliveries.length
+        ) {
+          throw new DeliveryActionError(
+            'delivery/invalid-batch',
+            'This batch changed before it could be accepted. Refresh the request list.',
+          )
+        }
+
+        const status = asStatus(data.status)
+
+        if (status === 'accepted') {
+          alreadyAccepted += 1
+          continue
+        }
+
+        const response =
+          typeof data.partnerResponse === 'object' &&
+          data.partnerResponse !== null
+            ? (data.partnerResponse as Record<string, unknown>)
+            : null
+
+        if (asText(response?.decision) === 'rejected') {
+          throw new DeliveryActionError(
+            'delivery/unavailable',
+            'This batch is no longer available for acceptance.',
+          )
+        }
+
+        assertAssigned(data, uid, now)
+
+        if (!delivery) {
+          throw new DeliveryActionError(
+            'delivery/not-found',
+            'One of these orders is no longer available.',
+          )
+        }
+      }
+
+      if (alreadyAccepted === refs.length) {
+        return
+      }
+
+      if (alreadyAccepted > 0) {
+        throw new DeliveryActionError(
+          'delivery/invalid-batch',
+          'This batch was partly updated. Refresh before trying again.',
+        )
+      }
+
+      for (const [index, snapshot] of snapshots.entries()) {
+        const data = snapshot.data() as Record<string, unknown> | undefined
+
+        if (!data) {
+          continue
+        }
+
+        transaction.update(refs[index]!, {
+          status: 'accepted',
+          adminStatus: adminDeliveryStatus('accepted'),
+          acceptedAt: now,
+          events: [...asEvents(data.events), { status: 'accepted', at: now }],
+          updatedAt: now,
+        })
+      }
+    })
+  } catch (error) {
+    throw firestoreError(error)
+  }
+}
+
+/** Rejects every order in an Admin-grouped batch as one decision. */
+export async function rejectAssignedBatch(
+  uid: string,
+  deliveries: Delivery[],
+  reason = '',
+): Promise<void> {
+  const batch = validateBatch(deliveries)
+
+  try {
+    const firestore = requireDb()
+    const refs = batch.deliveries.map(deliveryRef)
+    const now = new Date().toISOString()
+    const trimmedReason = reason.trim().slice(0, 160)
+
+    await runTransaction(firestore, async (transaction) => {
+      const snapshots = []
+
+      for (const ref of refs) {
+        snapshots.push(await transaction.get(ref))
+      }
+
+      for (const [index, snapshot] of snapshots.entries()) {
+        const data = snapshot.data() as Record<string, unknown> | undefined
+
+        if (!snapshot.exists() || !data) {
+          throw new DeliveryActionError(
+            'delivery/not-found',
+            'One of these orders is no longer available.',
+          )
+        }
+
+        if (asText(data.partnerUid) !== uid) {
+          throw new DeliveryActionError(
+            'delivery/not-assigned',
+            'These orders are no longer offered to you. The list will refresh in a moment.',
+          )
+        }
+
+        if (
+          asText(data.batchId) !== batch.batchId ||
+          Math.round(asNumber(data.batchSize, 0)) !== batch.deliveries.length
+        ) {
+          throw new DeliveryActionError(
+            'delivery/invalid-batch',
+            'This batch changed before it could be rejected. Refresh the request list.',
+          )
+        }
+
+        assertAssigned(data, uid, now)
+
+        if (!batch.deliveries[index]) {
+          throw new DeliveryActionError(
+            'delivery/not-found',
+            'One of these orders is no longer available.',
+          )
+        }
+      }
+
+      for (const ref of refs) {
+        transaction.update(ref, {
+          partnerResponse: {
+            decision: 'rejected',
+            at: now,
+            ...(trimmedReason ? { reason: trimmedReason } : {}),
+          },
+          updatedAt: now,
+        })
+      }
     })
   } catch (error) {
     throw firestoreError(error)

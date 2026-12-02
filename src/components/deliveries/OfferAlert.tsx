@@ -8,6 +8,7 @@ import { RejectOfferDialog } from './RejectOfferDialog'
 import { useApp } from '../../context/app-store'
 import { useLanguage } from '../../context/language'
 import { formatCurrency } from '../../utils/format'
+import { groupDeliveryRequests } from '../../utils/delivery'
 import { playOfferAlert } from '../../utils/offerAlert'
 
 /**
@@ -30,7 +31,18 @@ export function OfferAlert() {
   const { t, locale } = useLanguage()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const offer = requests[0]
+  const { singles, batches } = groupDeliveryRequests(requests)
+  const offer = singles[0] ?? batches[0]?.deliveries[0]
+  const batch = offer?.batchId
+    ? batches.find((item) => item.batchId === offer.batchId)
+    : undefined
+  const offerId = batch?.batchId ?? offer?.id
+  const offerDeadlines = batch
+    ? batch.deliveries.map((delivery) => new Date(delivery.expiresAt ?? '').getTime())
+    : []
+  const batchDeadline = Math.min(
+    ...offerDeadlines.filter((value) => Number.isFinite(value)),
+  )
   // Do not beep for an offer that was already present when this screen loaded;
   // only a newly arriving offer should interrupt the partner.
   const previousOfferId = useRef<string | null>(offer?.id ?? null)
@@ -48,9 +60,11 @@ export function OfferAlert() {
   }, [offer?.id, requestAlertsEnabled])
 
   const deadline =
-    offer?.expiresAt !== undefined
-      ? new Date(offer.expiresAt).getTime()
-      : null
+    batch && Number.isFinite(batchDeadline)
+      ? batchDeadline
+      : offer?.expiresAt !== undefined
+        ? new Date(offer.expiresAt).getTime()
+        : null
 
   useEffect(() => {
     if (deadline === null || !Number.isFinite(deadline)) {
@@ -83,7 +97,7 @@ export function OfferAlert() {
 
   const busy = deliveryActionPending !== null
   const error =
-    deliveryActionPendingId === offer.id ? deliveryActionError : null
+    deliveryActionPendingId === offerId ? deliveryActionError : null
   const countdown =
     secondsLeft === null
       ? null
@@ -101,7 +115,9 @@ export function OfferAlert() {
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
                 <p className="min-w-0 truncate text-[12.5px] font-bold text-ink">
-                  {t('New request')} · {offer.id}
+                  {batch
+                    ? `${t('Batch')} · ${batch.batchId}`
+                    : `${t('New request')} · ${offer.id}`}
                 </p>
                 {countdown ? (
                   <Badge tone="warning" size="sm">
@@ -112,12 +128,27 @@ export function OfferAlert() {
               </div>
 
               <p className="mt-0.5 truncate text-[11.5px] text-ink-muted">
-                {offer.pickup.name} → {offer.destination.name}
+                {batch
+                  ? `${batch.deliveries.length} ${t('orders')} · ${offer.pickup.name} → ${offer.destination.name}`
+                  : `${offer.pickup.name} → ${offer.destination.name}`}
               </p>
               <p className="mt-0.5 text-[11.5px] font-semibold text-brand-deep">
-                {formatCurrency(offer.earnings, locale)} ·{' '}
-                {t('{count} km', { count: offer.distanceKm })} ·{' '}
-                {t('{count} min', { count: offer.etaMinutes })}
+                {formatCurrency(
+                  batch
+                    ? batch.deliveries.reduce(
+                        (total, delivery) => total + delivery.earnings,
+                        0,
+                      )
+                    : offer.earnings,
+                  locale,
+                )}
+                {batch ? null : (
+                  <>
+                    {' '}
+                    · {t('{count} km', { count: offer.distanceKm })} ·{' '}
+                    {t('{count} min', { count: offer.etaMinutes })}
+                  </>
+                )}
               </p>
 
               {error ? (
@@ -134,8 +165,9 @@ export function OfferAlert() {
               size="sm"
               disabled={busy}
               isLoading={
-                deliveryActionPending === 'reject' &&
-                deliveryActionPendingId === offer.id
+                deliveryActionPending ===
+                  (batch ? 'reject-batch' : 'reject') &&
+                deliveryActionPendingId === offerId
               }
               onClick={() => setShowReject(true)}
             >
@@ -145,13 +177,18 @@ export function OfferAlert() {
               size="sm"
               disabled={busy}
               isLoading={
-                deliveryActionPending === 'accept' &&
-                deliveryActionPendingId === offer.id
+                deliveryActionPending ===
+                  (batch ? 'accept-batch' : 'accept') &&
+                deliveryActionPendingId === offerId
               }
               onClick={() => {
                 void acceptRequest(offer.id).then((accepted) => {
                   if (accepted) {
-                    navigate('/deliveries/active')
+                    navigate(
+                      `/deliveries/active/${encodeURIComponent(
+                        offer.documentId ?? offer.id,
+                      )}`,
+                    )
                   }
                 })
               }}
@@ -172,8 +209,9 @@ export function OfferAlert() {
         {showReject ? (
           <RejectOfferDialog
             isBusy={
-              deliveryActionPending === 'reject' &&
-              deliveryActionPendingId === offer.id
+              deliveryActionPending ===
+                (batch ? 'reject-batch' : 'reject') &&
+              deliveryActionPendingId === offerId
             }
             onCancel={() => setShowReject(false)}
             onConfirm={(reason) => {

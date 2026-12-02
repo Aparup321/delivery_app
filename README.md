@@ -82,8 +82,8 @@ material for the project and are not part of the deployed application.
 | Training & approval | Training checklist and submitted-application status | Built (Firebase) |
 | Application status | Pending, submitted, under review, approved or rejected with a progress timeline and rejection/suspension reasons; decisions arrive live from `delivery_admin` | Built (Firebase + admin) |
 | Home dashboard | Light header with avatar, greeting, top-right light/dark toggle and notifications, availability switch, three headline stats, six quick actions and request preview | Built (live + demo fallback) |
-| Delivery requests | Assigned offers from `delivery_admin` arrive live (`onSnapshot`), with countdown, transactional accept/reject, a global sound/vibration alert, and expired-offer removal | Built (Firebase) |
-| Active delivery | Interactive OpenStreetMap, a **Go to map with live route** button that opens Google Maps turn-by-turn to the current leg, an in-app **Message customer** chat (`deliveries/{id}/messages`, shared with the ordering apps), a **Cancel delivery** reason list, timeline, status actions, OTP plus text handover proof, contact and issue reporting; completed deliveries show the payout UPI QR; development builds also accept the test delivery code `4821` | Built (Firebase) |
+| Delivery requests | Assigned offers from `delivery_admin` arrive live (`onSnapshot`), with countdown, transactional accept/reject, a global sound/vibration alert, and expired-offer removal. Admin-grouped orders that share a `batchId` appear as one batch card and are accepted together (up to three orders); incomplete batches stay hidden | Built (Firebase; Admin batch publishing pending) |
+| Active delivery | One active order at a time from a batch switcher when multiple orders were accepted. Each order keeps its own map, **Go to map with live route** button, customer chat (`deliveries/{id}/messages`), cancellation flow, timeline, status actions, OTP and handover proof. Completed deliveries show the payout UPI QR; development builds also accept the test delivery code `4821` | Built (Firebase) |
 | Map & tracking | Leaflet + OpenStreetMap markers for pickup, drop and the partner's GPS position; solid pickup→drop route plus a dotted live approach route that re-routes after 500 m; follow mode and configurable providers; route/geocode requests time out after 8 s; GPS fixes older than 2 min are labelled stale | Built (live) |
 | History | Search, status filter and delivery-level earnings; declined offers appear under Cancelled with a red badge and ₹0 earned; tap any row for full delivery details | Built (live + demo fallback) |
 | Earnings & payments | Today/week/month totals, an animated Recharts trend and recent deliveries calculated from completed jobs; month uses 1-6, 7-12, 13-18, 19-24, 25-end buckets; bars show hover amounts and open that bucket's statements; recent jobs open the delivery details sheet; a withdrawal flow lets the partner enter an editable UPI ID, confirm a demo phone OTP and track the request live (one request id is reused across retries; an operations ticket is raised at High priority and credit is promised within 24 hours); payouts/incentives remain demo/empty | Built (live withdrawals; demo payouts) |
@@ -524,7 +524,18 @@ write-through publishes each offer with:
 - distance, ETA, earnings, item count, payment mode and handling notes;
 - the customer's 4-digit drop code (`dropOtp`) and an absolute `expiresAt`
   response window (the console's offer timeout);
-- status `assigned` plus the title-case `adminStatus` (`Pending`).
+- status `assigned` plus the title-case `adminStatus` (`Pending`);
+- optional batch fields: `batchId`, `batchSize` and `batchSequence`. The Admin
+  App must publish every child order with the same `batchId` and the exact
+  `batchSize` before the partner app offers the group.
+
+For a batch, the partner accepts every child in one Firestore transaction,
+subject to the current three-order ceiling. The app withholds a group until all
+expected children are present, so a delayed write cannot cause a partial
+acceptance. Each order keeps its own statuses, OTP, proof and history record;
+the active screen switches between them. The Admin App does not create these
+groups yet, so the feature is dormant until its batch assignment write-through
+is added.
 
 **Acceptance is atomic.** `acceptAssignedDelivery` re-reads the document inside
 a Firestore transaction: an expired, cancelled, reassigned or already-accepted

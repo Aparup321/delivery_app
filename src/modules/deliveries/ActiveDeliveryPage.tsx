@@ -8,7 +8,7 @@ import {
   Phone,
   Wallet,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { Badge } from '../../components/common/Badge'
 import { Button } from '../../components/common/Button'
 import { Card } from '../../components/common/Card'
@@ -29,8 +29,10 @@ import {
 import { useApp } from '../../context/app-store'
 import { useAuth } from '../../context/auth'
 import { useLanguage } from '../../context/language'
+import type { Delivery } from '../../types/delivery'
 import type { TrackingStatus } from '../../hooks/usePartnerTracking'
 import {
+  compareBatchOrder,
   deliveryStatusLabels,
   nextDeliveryAction,
 } from '../../utils/delivery'
@@ -75,9 +77,10 @@ const trackingStatusTones: Record<TrackingStatus, 'success' | 'warning' | 'dange
 
 export function ActiveDeliveryPage() {
   const navigate = useNavigate()
+  const { deliveryId } = useParams()
   const { t, locale } = useLanguage()
   const {
-    activeDelivery,
+    activeDeliveries,
     advanceDelivery,
     completeDelivery,
     cancelDelivery,
@@ -90,6 +93,12 @@ export function ActiveDeliveryPage() {
     shareLocationNow,
     onboarding,
   } = useApp()
+  const activeDelivery = deliveryId
+    ? activeDeliveries.find(
+        (delivery) =>
+          delivery.id === deliveryId || delivery.documentId === deliveryId,
+      ) ?? null
+    : activeDeliveries[0] ?? null
   const [showIssues, setShowIssues] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [upiOpen, setUpiOpen] = useState(false)
@@ -124,6 +133,30 @@ export function ActiveDeliveryPage() {
     isLive: isLiveSession,
     enabled: Boolean(activeDelivery),
   })
+  const batchMembers = activeDelivery?.batchId
+    ? activeDeliveries
+        .filter((delivery) => delivery.batchId === activeDelivery.batchId)
+        .sort(compareBatchOrder)
+    : []
+
+  function activeOrderPath(delivery: Delivery): string {
+    return `/deliveries/active/${encodeURIComponent(
+      delivery.documentId ?? delivery.id,
+    )}`
+  }
+
+  function nextBatchDestination(delivery: Delivery): string {
+    const remaining = batchMembers.filter(
+      (item) =>
+        item.id !== delivery.id &&
+        item.status !== 'delivered' &&
+        item.status !== 'cancelled',
+    )
+
+    return remaining[0]
+      ? activeOrderPath(remaining[0])
+      : '/history'
+  }
 
   if (!activeDelivery) {
     return (
@@ -168,7 +201,11 @@ export function ActiveDeliveryPage() {
     setActionError('')
     setOtpError('')
 
-    const advanced = await advanceDelivery()
+    if (!activeDelivery) {
+      return
+    }
+
+    const advanced = await advanceDelivery(activeDelivery.id)
 
     if (!advanced) {
       setActionError(
@@ -181,16 +218,24 @@ export function ActiveDeliveryPage() {
   async function handleComplete() {
     setActionError('')
 
+    if (!activeDelivery) {
+      return
+    }
+
     if (otp.length !== 4) {
       setOtpError('Enter the 4-digit delivery code from the customer.')
       return
     }
 
-    const completed = await completeDelivery(otp, {
-      recipientName,
-      note: handoverNote,
-      location: trackingPosition,
-    })
+    const completed = await completeDelivery(
+      otp,
+      {
+        recipientName,
+        note: handoverNote,
+        location: trackingPosition,
+      },
+      activeDelivery.id,
+    )
 
     if (!completed) {
       setOtpError(
@@ -204,7 +249,11 @@ export function ActiveDeliveryPage() {
     setOtpError('')
     setRecipientName('')
     setHandoverNote('')
-    navigate('/history')
+    navigate(
+      activeDelivery.batchId
+        ? nextBatchDestination(activeDelivery)
+        : '/history',
+    )
   }
 
   async function handleCancel(reason: string) {
@@ -219,14 +268,18 @@ export function ActiveDeliveryPage() {
       return
     }
 
-    const cancelled = await cancelDelivery(reason)
+    const cancelled = await cancelDelivery(reason, delivery.id)
 
     if (cancelled) {
       createTicket(
         `Delivery issue · ${delivery.id}`,
         `${reason}\nPickup: ${delivery.pickup.name}\nDrop: ${delivery.destination.name}`,
       )
-      navigate('/deliveries')
+      navigate(
+        delivery.batchId
+          ? nextBatchDestination(delivery)
+          : '/deliveries',
+      )
     } else {
       setActionError(
         deliveryActionError ??
@@ -250,6 +303,52 @@ export function ActiveDeliveryPage() {
       />
 
       <div className="space-y-4 px-4 pt-5">
+        {batchMembers.length > 1 && activeDelivery.batchId ? (
+          <Card padding="sm">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12px] font-bold text-ink">
+                {t('Batch')} · {activeDelivery.batchId}
+              </p>
+              <Badge tone="brand" size="sm">
+                {t('{count} orders', { count: batchMembers.length })}
+              </Badge>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {batchMembers.map((delivery) => {
+                const isCurrent = delivery.id === activeDelivery.id
+
+                return (
+                  <button
+                    key={delivery.documentId ?? delivery.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isCurrent) {
+                        navigate(activeOrderPath(delivery), { replace: true })
+                      }
+                    }}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    className={[
+                      'flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40',
+                      isCurrent
+                        ? 'border-brand/35 bg-brand-tint'
+                        : 'border-line bg-surface hover:bg-canvas',
+                    ].join(' ')}
+                  >
+                    <span className="min-w-0 truncate text-[11.5px] font-semibold text-ink">
+                      {delivery.batchSequence
+                        ? `${delivery.batchSequence}. ${delivery.id}`
+                        : delivery.id}
+                    </span>
+                    <span className="shrink-0 text-[10.5px] text-ink-muted">
+                      {t(deliveryStatusLabels[delivery.status])}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </Card>
+        ) : null}
+
         <Card padding="md">
           <div className="flex items-center justify-between gap-2">
             <Badge

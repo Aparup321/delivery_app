@@ -200,6 +200,37 @@ const hindi: Record<string, string> = {
   'Accept a request from the Available tab to start a delivery.':
     'डिलीवरी शुरू करने के लिए उपलब्ध टैब से अनुरोध स्वीकार करें।',
   'Open active delivery': 'सक्रिय डिलीवरी खोलें',
+  Batch: 'बैच',
+  orders: 'ऑर्डर',
+  '{count} orders': '{count} ऑर्डर',
+  'Accepting applies to all {count} orders in this batch.':
+    'स्वीकार करने पर इस बैच के सभी {count} ऑर्डर स्वीकार होंगे।',
+  'Waiting for the rest of a batch before it can be accepted.':
+    'स्वीकार करने से पहले बाकी बैच ऑर्डर का इंतजार है।',
+  'This batch has more orders than you can carry at once.':
+    'इस बैच में एक बार में ले जा सकने वाले ऑर्डर से अधिक हैं।',
+  'This batch is incomplete. Wait for every order before accepting it.':
+    'यह बैच अधूरा है। स्वीकार करने से पहले सभी ऑर्डर का इंतजार करें।',
+  'This batch is incomplete. Wait for every order before rejecting it.':
+    'यह बैच अधूरा है। अस्वीकार करने से पहले सभी ऑर्डर का इंतजार करें।',
+  'Batch requests need a live Firebase session.':
+    'बैच अनुरोधों के लिए लाइव Firebase सत्र आवश्यक है।',
+  'A batch needs at least two orders. Refresh the request list.':
+    'बैच में कम से कम दो ऑर्डर होने चाहिए। अनुरोध सूची रीफ़्रेश करें।',
+  'These orders do not belong to the same batch. Refresh the request list.':
+    'ये ऑर्डर एक ही बैच के नहीं हैं। अनुरोध सूची रीफ़्रेश करें।',
+  'This batch changed before it could be accepted. Refresh the request list.':
+    'स्वीकार करने से पहले यह बैच बदल गया। अनुरोध सूची रीफ़्रेश करें।',
+  'This batch changed before it could be rejected. Refresh the request list.':
+    'अस्वीकार करने से पहले यह बैच बदल गया। अनुरोध सूची रीफ़्रेश करें।',
+  'This batch is no longer available for acceptance.':
+    'यह बैच अब स्वीकार करने के लिए उपलब्ध नहीं है।',
+  'This batch was partly updated. Refresh before trying again.':
+    'यह बैच आंशिक रूप से अपडेट हुआ। फिर कोशिश करने से पहले रीफ़्रेश करें।',
+  'One of these orders is no longer available.':
+    'इनमें से एक ऑर्डर अब उपलब्ध नहीं है।',
+  'These orders are no longer offered to you. The list will refresh in a moment.':
+    'ये ऑर्डर अब आपको नहीं दिए गए हैं। सूची थोड़ी देर में रीफ़्रेश होगी।',
   'No delivery in progress': 'कोई डिलीवरी जारी नहीं',
   'Accept a delivery request to see the route, timeline and delivery actions here.':
     'रूट, टाइमलाइन और डिलीवरी क्रियाएं देखने के लिए अनुरोध स्वीकार करें।',
@@ -1082,6 +1113,37 @@ const bengali: Record<string, string> = {
   'Accept a request from the Available tab to start a delivery.':
     'ডেলিভারি শুরু করতে উপলব্ধ ট্যাব থেকে অনুরোধ গ্রহণ করুন।',
   'Open active delivery': 'সক্রিয় ডেলিভারি খুলুন',
+  Batch: 'ব্যাচ',
+  orders: 'অর্ডার',
+  '{count} orders': '{count}টি অর্ডার',
+  'Accepting applies to all {count} orders in this batch.':
+    'গ্রহণ করলে এই ব্যাচের সব {count}টি অর্ডার গ্রহণ করা হবে।',
+  'Waiting for the rest of a batch before it can be accepted.':
+    'গ্রহণের আগে ব্যাচের বাকি অর্ডারের জন্য অপেক্ষা করা হচ্ছে।',
+  'This batch has more orders than you can carry at once.':
+    'এই ব্যাচে একসঙ্গে বহন করার সীমার চেয়ে বেশি অর্ডার আছে।',
+  'This batch is incomplete. Wait for every order before accepting it.':
+    'এই ব্যাচটি অসম্পূর্ণ। গ্রহণের আগে সব অর্ডারের জন্য অপেক্ষা করুন।',
+  'This batch is incomplete. Wait for every order before rejecting it.':
+    'এই ব্যাচটি অসম্পূর্ণ। প্রত্যাখ্যানের আগে সব অর্ডারের জন্য অপেক্ষা করুন।',
+  'Batch requests need a live Firebase session.':
+    'ব্যাচ অনুরোধের জন্য লাইভ Firebase সেশন দরকার।',
+  'A batch needs at least two orders. Refresh the request list.':
+    'একটি ব্যাচে অন্তত দুটি অর্ডার দরকার। অনুরোধের তালিকা রিফ্রেশ করুন।',
+  'These orders do not belong to the same batch. Refresh the request list.':
+    'এই অর্ডারগুলো একই ব্যাচের নয়। অনুরোধের তালিকা রিফ্রেশ করুন।',
+  'This batch changed before it could be accepted. Refresh the request list.':
+    'গ্রহণের আগে এই ব্যাচ বদলে গেছে। অনুরোধের তালিকা রিফ্রেশ করুন।',
+  'This batch changed before it could be rejected. Refresh the request list.':
+    'প্রত্যাখ্যানের আগে এই ব্যাচ বদলে গেছে। অনুরোধের তালিকা রিফ্রেশ করুন।',
+  'This batch is no longer available for acceptance.':
+    'এই ব্যাচটি এখন গ্রহণের জন্য উপলব্ধ নয়।',
+  'This batch was partly updated. Refresh before trying again.':
+    'এই ব্যাচটি আংশিকভাবে আপডেট হয়েছে। আবার চেষ্টার আগে রিফ্রেশ করুন।',
+  'One of these orders is no longer available.':
+    'এর মধ্যে একটি অর্ডার আর উপলব্ধ নেই।',
+  'These orders are no longer offered to you. The list will refresh in a moment.':
+    'এই অর্ডারগুলো আর আপনাকে দেওয়া নেই। তালিকা কিছুক্ষণে রিফ্রেশ হবে।',
   'No delivery in progress': 'কোনো ডেলিভারি চলছে না',
   'Accept a delivery request to see the route, timeline and delivery actions here.':
     'রুট, টাইমলাইন ও ডেলিভারি কাজ দেখতে অনুরোধ গ্রহণ করুন।',

@@ -55,6 +55,12 @@ export interface Delivery {
   id: string
   /** Actual Firestore document id; `id` may be a display label. */
   documentId?: string
+  /** Shared Admin-created group for orders assigned as one run. */
+  batchId?: string
+  /** Number of orders the Admin assigned to this batch. */
+  batchSize?: number
+  /** Admin-defined order in the batch; the partner never changes it. */
+  batchSequence?: number
   category: DeliveryCategory
   pickup: DeliveryStop
   destination: DeliveryStop

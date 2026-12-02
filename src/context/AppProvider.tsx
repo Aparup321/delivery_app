@@ -32,11 +32,13 @@ import {
   type PartnerLocation,
 } from '../services/deliverySync'
 import {
+  acceptAssignedBatch,
   acceptAssignedDelivery,
   advanceDeliveryStatus,
   cancelActiveDelivery,
   completeDeliveryWithOtp,
   publishDeliveryLocation,
+  rejectAssignedBatch,
   rejectAssignedDelivery,
   subscribePartnerDeliveries,
 } from '../services/deliveryRequests'
@@ -67,6 +69,7 @@ import {
   subscribePartnerNotifications,
 } from '../services/partnerNotifications'
 import { todayDateString } from '../utils/date'
+import { MAX_ACTIVE_ORDERS, groupDeliveryRequests } from '../utils/delivery'
 import {
   notifyIfBackground,
   requestNotificationPermission,
@@ -1104,15 +1107,25 @@ function AppDataProvider({
       )
   }, [remoteEnabled, demoDeliveries.requests, liveDeliveries, requestClock])
 
-  const activeDelivery = useMemo(() => {
+  const activeDeliveries = useMemo(() => {
     if (!remoteEnabled) {
       return demoDeliveries.activeDelivery
+        ? [demoDeliveries.activeDelivery]
+        : []
     }
 
-    return liveDeliveries.find(isActiveStatus) ?? null
+    return liveDeliveries
+      .filter(isActiveStatus)
+      .sort((left, right) =>
+        (left.acceptedAt ?? left.requestedAt).localeCompare(
+          right.acceptedAt ?? right.requestedAt,
+        ),
+      )
   }, [remoteEnabled, demoDeliveries.activeDelivery, liveDeliveries])
 
+  const activeDelivery = activeDeliveries[0] ?? null
   const activeDeliveryId = activeDelivery?.id ?? null
+  const hasActiveDeliveries = activeDeliveries.length > 0
 
   const history = useMemo(() => {
     if (!remoteEnabled) {
@@ -1124,7 +1137,7 @@ function AppDataProvider({
       .sort(historySort)
   }, [remoteEnabled, demoDeliveries.history, liveDeliveries])
 
-  useWakeLock(remoteEnabled && activeDelivery !== null)
+  useWakeLock(remoteEnabled && hasActiveDeliveries)
 
   // Headline dashboard figures. Live sessions compute them from real
   // deliveries completed today and show no rating until one exists; the
@@ -1190,6 +1203,92 @@ function AppDataProvider({
     [],
   )
 
+  const acceptRequests = useCallback(
+    (ids: string[]) => {
+      const uniqueIds = [...new Set(ids)]
+      const selected = uniqueIds.flatMap((id) => {
+        const request = requests.find((item) => item.id === id)
+        return request ? [request] : []
+      })
+
+      if (selected.length !== uniqueIds.length || selected.length === 0) {
+        setDeliveryActionError(
+          'This request is no longer in the list. Refresh to see the latest requests.',
+        )
+        return Promise.resolve(false)
+      }
+
+      if (hasActiveDeliveries) {
+        setDeliveryActionError(
+          'Finish your active delivery before accepting another request.',
+        )
+        return Promise.resolve(false)
+      }
+
+      if (selected.length > MAX_ACTIVE_ORDERS) {
+        setDeliveryActionError(
+          'This batch has more orders than you can carry at once.',
+        )
+        return Promise.resolve(false)
+      }
+
+      if (selected.length > 1) {
+        const batchId = selected[0]?.batchId
+        const complete = groupDeliveryRequests(requests).batches.find(
+          (batch) => batch.batchId === batchId,
+        )
+
+        if (
+          !batchId ||
+          !complete ||
+          complete.deliveries.length !== selected.length ||
+          selected.some(
+            (delivery) =>
+              !complete.deliveries.some((item) => item.id === delivery.id),
+          )
+        ) {
+          setDeliveryActionError(
+            'This batch is incomplete. Wait for every order before accepting it.',
+          )
+          return Promise.resolve(false)
+        }
+
+        if (!uid || uid.startsWith('demo:')) {
+          setDeliveryActionError(
+            'Batch requests need a live Firebase session.',
+          )
+          return Promise.resolve(false)
+        }
+
+        return runDeliveryAction('accept-batch', batchId, () =>
+          acceptAssignedBatch(uid, complete.deliveries),
+        )
+      }
+
+      const request = selected[0]
+
+      if (!request) {
+        return Promise.resolve(false)
+      }
+
+      // Offline prototype: the reducer keeps the local state consistent.
+      if (!uid || uid.startsWith('demo:')) {
+        dispatch({ type: 'accept', id: request.id, at: new Date().toISOString() })
+        return Promise.resolve(true)
+      }
+
+      return runDeliveryAction('accept', request.id, () =>
+        acceptAssignedDelivery(uid, request),
+      )
+    },
+    [
+      requests,
+      hasActiveDeliveries,
+      runDeliveryAction,
+      uid,
+    ],
+  )
+
   const acceptRequest = useCallback(
     (id: string) => {
       const request = requests.find((item) => item.id === id)
@@ -1201,31 +1300,87 @@ function AppDataProvider({
         return Promise.resolve(false)
       }
 
-      // Offline prototype: the reducer keeps the local state consistent.
-      if (!uid || uid.startsWith('demo:')) {
-        if (activeDelivery) {
+      if (request.batchId) {
+        const batch = groupDeliveryRequests(requests).batches.find(
+          (item) => item.batchId === request.batchId,
+        )
+
+        if (!batch) {
           setDeliveryActionError(
-            'Finish your active delivery before accepting another request.',
+            'This batch is incomplete. Wait for every order before accepting it.',
           )
           return Promise.resolve(false)
         }
 
-        dispatch({ type: 'accept', id, at: new Date().toISOString() })
-        return Promise.resolve(true)
+        return acceptRequests(batch.deliveries.map((item) => item.id))
       }
 
-      if (activeDelivery) {
-        setDeliveryActionError(
-          'Finish your active delivery before accepting another request.',
-        )
-        return Promise.resolve(false)
-      }
-
-      return runDeliveryAction('accept', id, () =>
-        acceptAssignedDelivery(uid, request),
-      )
+      return acceptRequests([id])
     },
-    [requests, activeDelivery, runDeliveryAction, uid],
+    [acceptRequests, requests],
+  )
+
+  const rejectRequests = useCallback(
+    (ids: string[], reason = '') => {
+      const uniqueIds = [...new Set(ids)]
+      const selected = uniqueIds.flatMap((id) => {
+        const request = requests.find((item) => item.id === id)
+        return request ? [request] : []
+      })
+
+      if (selected.length !== uniqueIds.length || selected.length === 0) {
+        return Promise.resolve()
+      }
+
+      if (selected.length > 1) {
+        const batchId = selected[0]?.batchId
+        const complete = groupDeliveryRequests(requests).batches.find(
+          (batch) => batch.batchId === batchId,
+        )
+
+        if (
+          !batchId ||
+          !complete ||
+          complete.deliveries.length !== selected.length ||
+          selected.some(
+            (delivery) =>
+              !complete.deliveries.some((item) => item.id === delivery.id),
+          )
+        ) {
+          setDeliveryActionError(
+            'This batch is incomplete. Wait for every order before rejecting it.',
+          )
+          return Promise.resolve()
+        }
+
+        if (!uid || uid.startsWith('demo:')) {
+          setDeliveryActionError(
+            'Batch requests need a live Firebase session.',
+          )
+          return Promise.resolve()
+        }
+
+        return runDeliveryAction('reject-batch', batchId, () =>
+          rejectAssignedBatch(uid, complete.deliveries, reason),
+        ).then(() => undefined)
+      }
+
+      const request = selected[0]
+
+      if (!request) {
+        return Promise.resolve()
+      }
+
+      if (!uid || uid.startsWith('demo:')) {
+        dispatch({ type: 'reject', id: request.id })
+        return Promise.resolve()
+      }
+
+      return runDeliveryAction('reject', request.id, () =>
+        rejectAssignedDelivery(uid, request, reason),
+      ).then(() => undefined)
+    },
+    [requests, runDeliveryAction, uid],
   )
 
   const rejectRequest = useCallback(
@@ -1236,38 +1391,66 @@ function AppDataProvider({
         return Promise.resolve()
       }
 
-      if (!uid || uid.startsWith('demo:')) {
-        dispatch({ type: 'reject', id })
-        return Promise.resolve()
+      if (request.batchId) {
+        const batch = groupDeliveryRequests(requests).batches.find(
+          (item) => item.batchId === request.batchId,
+        )
+
+        if (!batch) {
+          setDeliveryActionError(
+            'This batch is incomplete. Wait for every order before rejecting it.',
+          )
+          return Promise.resolve()
+        }
+
+        return rejectRequests(batch.deliveries.map((item) => item.id), reason)
       }
 
-      return runDeliveryAction('reject', id, () =>
-        rejectAssignedDelivery(uid, request, reason),
-      ).then(() => undefined)
+      return rejectRequests([id], reason)
     },
-    [requests, runDeliveryAction, uid],
+    [rejectRequests, requests],
   )
 
-  const advanceDelivery = useCallback(() => {
-    const delivery = activeDelivery
+  const findActiveDelivery = useCallback(
+    (deliveryId?: string): Delivery | null => {
+      if (!deliveryId) {
+        return activeDelivery
+      }
 
-    if (!delivery) {
-      return Promise.resolve(false)
-    }
+      return (
+        activeDeliveries.find(
+          (delivery) =>
+            delivery.id === deliveryId ||
+            delivery.documentId === deliveryId,
+        ) ?? null
+      )
+    },
+    [activeDelivery, activeDeliveries],
+  )
 
-    if (!uid || uid.startsWith('demo:')) {
-      dispatch({ type: 'advance', at: new Date().toISOString() })
-      return Promise.resolve(true)
-    }
+  const advanceDelivery = useCallback(
+    (deliveryId?: string) => {
+      const delivery = findActiveDelivery(deliveryId)
 
-    return runDeliveryAction('advance', null, () =>
-      advanceDeliveryStatus(uid, delivery),
-    )
-  }, [activeDelivery, runDeliveryAction, uid])
+      if (!delivery) {
+        return Promise.resolve(false)
+      }
+
+      if (!uid || uid.startsWith('demo:')) {
+        dispatch({ type: 'advance', at: new Date().toISOString() })
+        return Promise.resolve(true)
+      }
+
+      return runDeliveryAction('advance', delivery.id, () =>
+        advanceDeliveryStatus(uid, delivery),
+      )
+    },
+    [findActiveDelivery, runDeliveryAction, uid],
+  )
 
   const completeDelivery = useCallback(
-    (otp: string, proof: DeliveryCompletionProof = {}) => {
-      const delivery = activeDelivery
+    (otp: string, proof: DeliveryCompletionProof = {}, deliveryId?: string) => {
+      const delivery = findActiveDelivery(deliveryId)
 
       if (!delivery) {
         return Promise.resolve(false)
@@ -1288,16 +1471,16 @@ function AppDataProvider({
         return Promise.resolve(true)
       }
 
-      return runDeliveryAction('complete', null, () =>
+      return runDeliveryAction('complete', delivery.id, () =>
         completeDeliveryWithOtp(uid, delivery, otp, proof),
       )
     },
-    [activeDelivery, runDeliveryAction, uid],
+    [findActiveDelivery, runDeliveryAction, uid],
   )
 
   const cancelDelivery = useCallback(
-    (reason: string) => {
-      const delivery = activeDelivery
+    (reason: string, deliveryId?: string) => {
+      const delivery = findActiveDelivery(deliveryId)
 
       if (!delivery) {
         return Promise.resolve(false)
@@ -1312,11 +1495,11 @@ function AppDataProvider({
         return Promise.resolve(true)
       }
 
-      return runDeliveryAction('cancel', null, () =>
+      return runDeliveryAction('cancel', delivery.id, () =>
         cancelActiveDelivery(uid, delivery, reason),
       )
     },
-    [activeDelivery, runDeliveryAction, uid],
+    [findActiveDelivery, runDeliveryAction, uid],
   )
 
   // Availability is read by the presence interval without re-subscribing GPS
@@ -1324,8 +1507,8 @@ function AppDataProvider({
   const hasActiveDeliveryRef = useRef(false)
 
   useEffect(() => {
-    hasActiveDeliveryRef.current = activeDeliveryId !== null
-  }, [activeDeliveryId])
+    hasActiveDeliveryRef.current = hasActiveDeliveries
+  }, [hasActiveDeliveries])
 
   // A failed or slow account listener must not disable presence forever. After
   // a short grace period, let the heartbeat try; if the write is rejected the
@@ -1461,18 +1644,20 @@ function AppDataProvider({
     }
   }, [remoteEnabled, uid, isOnline, isLoading])
 
-  // Active-delivery GPS tracking. The hook throttles publishes by time and
-  // movement; each accepted fix is written to the shared delivery document so
-  // delivery_admin sees the partner's latest position.
+  // Active-work GPS tracking. The hook throttles publishes by time and
+  // movement; each accepted fix is written to every active order so operations
+  // can see the partner on whichever batch child it has open.
   const handleTrackingPublish = useCallback(
     (location: PartnerLocation) => {
-      const delivery = activeDelivery
-
-      if (!delivery || !uid || uid.startsWith('demo:')) {
+      if (!hasActiveDeliveries || !uid || uid.startsWith('demo:')) {
         return
       }
 
-      void publishDeliveryLocation(delivery, location)
+      void Promise.all(
+        activeDeliveries.map((delivery) =>
+          publishDeliveryLocation(delivery, location),
+        ),
+      )
         .then(() => setDeliverySyncError(null))
         .catch((error: unknown) => {
           setDeliverySyncError(
@@ -1482,18 +1667,17 @@ function AppDataProvider({
           )
         })
     },
-    [activeDelivery, uid],
+    [activeDeliveries, hasActiveDeliveries, uid],
   )
 
   const { status: trackingStatus, position: trackingPosition } =
     usePartnerTracking({
-      enabled: activeDelivery !== null,
+      enabled: hasActiveDeliveries,
       onPublish: handleTrackingPublish,
     })
 
   const shareLocationNow = useCallback(() => {
-    const delivery = activeDelivery
-    if (!delivery || !uid || uid.startsWith('demo:')) return
+    if (activeDeliveries.length === 0 || !uid || uid.startsWith('demo:')) return
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setDeliverySyncError('This device cannot share its location.')
       return
@@ -1506,7 +1690,11 @@ function AppDataProvider({
           accuracy: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
           updatedAt: new Date().toISOString(),
         }
-        void publishDeliveryLocation(delivery, location)
+        void Promise.all(
+          activeDeliveries.map((delivery) =>
+            publishDeliveryLocation(delivery, location),
+          ),
+        )
           .then(() => setDeliverySyncError(null))
           .catch((error: unknown) => {
             setDeliverySyncError(error instanceof Error ? error.message : 'Your location could not be shared. Try again.')
@@ -1521,7 +1709,7 @@ function AppDataProvider({
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     )
-  }, [activeDelivery, uid])
+  }, [activeDeliveries, uid])
 
   // The partner marker prefers this device's GPS fix; when sharing is denied
   // or paused, the last position stored on the delivery document still shows
@@ -1656,10 +1844,13 @@ function AppDataProvider({
       isLiveSession: remoteEnabled,
       dashboardStats,
       requests,
+      activeDeliveries,
       activeDelivery,
       history,
       acceptRequest,
+      acceptRequests,
       rejectRequest,
+      rejectRequests,
       advanceDelivery,
       completeDelivery,
       cancelDelivery,
@@ -1695,10 +1886,13 @@ function AppDataProvider({
       remoteEnabled,
       dashboardStats,
       requests,
+      activeDeliveries,
       activeDelivery,
       history,
       acceptRequest,
+      acceptRequests,
       rejectRequest,
+      rejectRequests,
       advanceDelivery,
       completeDelivery,
       cancelDelivery,

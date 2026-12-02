@@ -17,6 +17,14 @@ support fixtures remain mock for the offline prototype only.
 
 ### Added
 
+- **Multi-order batch acceptance.** The partner app now understands Admin
+  grouped offers that share `batchId`, `batchSize` and `batchSequence`. A
+  complete group (up to three orders) appears as one batch card and is accepted
+  or rejected in one Firestore transaction; incomplete groups stay hidden. The
+  Active tab lists every accepted order and the active screen can switch between
+  batch orders. Each order keeps its own OTP, status, proof, customer data and
+  history record. The Admin App must publish the group atomically; its batch
+  assignment UI is not built yet.
 - **Payout UPI OTP verification.** Changing or adding a payout UPI from Profile
   or the active-delivery payment card now requires a six-digit code. The
   verification step shows the masked registered number and, in this prototype,

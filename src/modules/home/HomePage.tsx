@@ -27,7 +27,10 @@ import { useApp } from '../../context/app-store'
 import { useLanguage } from '../../context/language'
 import { useTheme } from '../../context/useTheme'
 import { applicationStatusMeta } from '../../utils/applicationStatus'
-import { deliveryStatusLabels } from '../../utils/delivery'
+import {
+  deliveryStatusLabels,
+  groupDeliveryRequests,
+} from '../../utils/delivery'
 import { formatCurrency, formatDate } from '../../utils/format'
 import { revealStyle } from '../../utils/reveal'
 
@@ -54,6 +57,7 @@ export function HomePage() {
     setOnline,
     dashboardStats,
     requests,
+    activeDeliveries,
     activeDelivery,
     acceptRequest,
     rejectRequest,
@@ -67,7 +71,18 @@ export function HomePage() {
   const { t, locale } = useLanguage()
   const { theme, toggleTheme } = useTheme()
   const [showReject, setShowReject] = useState(false)
-  const nextRequest = requests[0]
+  const { singles, batches } = groupDeliveryRequests(requests)
+  const nextRequest = singles[0] ?? batches[0]?.deliveries[0]
+  const nextBatch = nextRequest?.batchId
+    ? batches.find((batch) => batch.batchId === nextRequest.batchId)
+    : undefined
+  const nextOfferId = nextBatch?.batchId ?? nextRequest?.id ?? ''
+  const nextEarnings = nextBatch
+    ? nextBatch.deliveries.reduce(
+        (total, delivery) => total + delivery.earnings,
+        0,
+      )
+    : (nextRequest?.earnings ?? 0)
   const displayName = onboarding.fullName.trim() || t('Partner')
   const firstName = displayName.split(' ')[0] ?? displayName
   const applicationStatus = applicationStatusMeta[onboarding.status]
@@ -76,7 +91,14 @@ export function HomePage() {
     const accepted = await acceptRequest(id)
 
     if (accepted) {
-      navigate('/deliveries/active')
+      const delivery = requests.find((item) => item.id === id)
+      navigate(
+        delivery
+          ? `/deliveries/active/${encodeURIComponent(
+              delivery.documentId ?? delivery.id,
+            )}`
+          : '/deliveries/active',
+      )
     }
   }
 
@@ -280,15 +302,23 @@ export function HomePage() {
                   {t('Active delivery')}
                 </p>
                 <p className="mt-0.5 text-[13.5px] font-semibold text-ink">
-                  {activeDelivery.id}
+                  {activeDeliveries.length > 1
+                    ? t('{count} orders', { count: activeDeliveries.length })
+                    : activeDelivery.id}
                 </p>
               </div>
               <Badge tone="brand" size="sm">
-                {t(deliveryStatusLabels[activeDelivery.status])}
+                {activeDelivery.batchId
+                  ? t('Batch')
+                  : t(deliveryStatusLabels[activeDelivery.status])}
               </Badge>
             </div>
             <p className="mt-1.5 text-[12px] text-ink-muted">
-              {activeDelivery.pickup.name} → {activeDelivery.destination.name}
+              {activeDelivery.batchId
+                ? `${activeDelivery.batchId} · ${t('{count} orders', {
+                    count: activeDeliveries.length,
+                  })}`
+                : `${activeDelivery.pickup.name} → ${activeDelivery.destination.name}`}
             </p>
             <Button
               className="mt-3"
@@ -400,7 +430,7 @@ export function HomePage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-[13px] font-semibold text-ink">
-                      {nextRequest.id}
+                      {nextBatch?.batchId ?? nextRequest.id}
                     </span>
                     <Badge
                       tone={
@@ -408,7 +438,11 @@ export function HomePage() {
                       }
                       size="sm"
                     >
-                      {t(nextRequest.category)}
+                      {nextBatch
+                        ? t('{count} orders', {
+                            count: nextBatch.deliveries.length,
+                          })
+                        : t(nextRequest.category)}
                     </Badge>
                   </div>
                   <p className="mt-1 truncate text-[12px] text-ink-muted">
@@ -416,7 +450,7 @@ export function HomePage() {
                   </p>
                 </div>
                 <p className="shrink-0 text-[13px] font-semibold tabular-nums text-brand-deep">
-                  {formatCurrency(nextRequest.earnings, locale)}
+                  {formatCurrency(nextEarnings, locale)}
                 </p>
               </div>
 
@@ -433,7 +467,7 @@ export function HomePage() {
               </div>
 
               {deliveryActionError &&
-              deliveryActionPendingId === nextRequest.id ? (
+              deliveryActionPendingId === nextOfferId ? (
                 <p
                   role="alert"
                   className="mt-2 text-[11.5px] font-medium text-danger"
@@ -447,8 +481,9 @@ export function HomePage() {
                   variant="outline"
                   disabled={deliveryActionPending !== null}
                   isLoading={
-                    deliveryActionPending === 'reject' &&
-                    deliveryActionPendingId === nextRequest.id
+                    deliveryActionPending ===
+                      (nextBatch ? 'reject-batch' : 'reject') &&
+                    deliveryActionPendingId === nextOfferId
                   }
                   onClick={() => setShowReject(true)}
                 >
@@ -457,14 +492,23 @@ export function HomePage() {
                 <Button
                   disabled={deliveryActionPending !== null}
                   isLoading={
-                    deliveryActionPending === 'accept' &&
-                    deliveryActionPendingId === nextRequest.id
+                    deliveryActionPending ===
+                      (nextBatch ? 'accept-batch' : 'accept') &&
+                    deliveryActionPendingId === nextOfferId
                   }
                   onClick={() => void handleAccept(nextRequest.id)}
                 >
                   {t('Accept')}
                 </Button>
               </div>
+              {nextBatch ? (
+                <p className="mt-2 text-[10.5px] leading-relaxed text-ink-soft">
+                  {t(
+                    'Accepting applies to all {count} orders in this batch.',
+                    { count: nextBatch.deliveries.length },
+                  )}
+                </p>
+              ) : null}
             </Card>
           ) : (
             <p className="mt-2 text-[12px] leading-relaxed text-ink-muted">
@@ -485,8 +529,9 @@ export function HomePage() {
       {showReject && nextRequest ? (
         <RejectOfferDialog
           isBusy={
-            deliveryActionPending === 'reject' &&
-            deliveryActionPendingId === nextRequest.id
+            deliveryActionPending ===
+              (nextBatch ? 'reject-batch' : 'reject') &&
+            deliveryActionPendingId === nextOfferId
           }
           onCancel={() => setShowReject(false)}
           onConfirm={(reason) => {

@@ -44,6 +44,7 @@ export function AppRoutes() {
             <Route index element={page(<HomePage />)} />
             <Route path="deliveries" element={page(<DeliveriesPage />)} />
             <Route path="deliveries/active" element={page(<ActiveDeliveryPage />)} />
+            <Route path="deliveries/active/:deliveryId" element={page(<ActiveDeliveryPage />)} />
             <Route path="history" element={page(<HistoryPage />)} />
             <Route path="earnings" element={page(<EarningsPage />)} />
             <Route path="profile" element={page(<ProfilePage />)} />

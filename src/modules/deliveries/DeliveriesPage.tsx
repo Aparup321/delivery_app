@@ -7,6 +7,7 @@ import { Card } from '../../components/common/Card'
 import { EmptyState } from '../../components/common/EmptyState'
 import { Reveal } from '../../components/common/Reveal'
 import { SegmentedTabs } from '../../components/common/SegmentedTabs'
+import { BatchRequestCard } from '../../components/deliveries/BatchRequestCard'
 import { DeliveryRequestCard } from '../../components/deliveries/DeliveryRequestCard'
 import { DeliveryDetailsDialog } from '../../components/deliveries/DeliveryDetailsDialog'
 import { DeliveryTimeline } from '../../components/deliveries/DeliveryTimeline'
@@ -15,8 +16,10 @@ import { useApp } from '../../context/app-store'
 import { useLanguage } from '../../context/language'
 import type { Delivery } from '../../types/delivery'
 import {
+  compareBatchOrder,
   deliveryOutcome,
   deliveryStatusLabels,
+  groupDeliveryRequests,
   isDeclinedByPartner,
 } from '../../utils/delivery'
 import { formatCurrency, formatShortDate } from '../../utils/format'
@@ -32,10 +35,13 @@ export function DeliveriesPage() {
     canGoOnline,
     setOnline,
     requests,
+    activeDeliveries,
     activeDelivery,
     history,
     acceptRequest,
+    acceptRequests,
     rejectRequest,
+    rejectRequests,
     deliveryActionPending,
     deliveryActionPendingId,
     deliveryActionError,
@@ -46,12 +52,44 @@ export function DeliveriesPage() {
   const [selectedDelivery, setSelectedDelivery] = useState<Delivery | null>(
     null,
   )
+  const { singles, batches } = groupDeliveryRequests(requests)
+  const visibleOfferCount =
+    singles.length +
+    batches.reduce((total, batch) => total + batch.deliveries.length, 0)
+  const hiddenOfferCount = Math.max(0, requests.length - visibleOfferCount)
+  const sortedActiveDeliveries = [...activeDeliveries].sort((left, right) => {
+    if (left.batchId && left.batchId === right.batchId) {
+      return compareBatchOrder(left, right)
+    }
+
+    return (left.acceptedAt ?? left.requestedAt).localeCompare(
+      right.acceptedAt ?? right.requestedAt,
+    )
+  })
+
+  function deliveryPath(delivery: Delivery): string {
+    return `/deliveries/active/${encodeURIComponent(
+      delivery.documentId ?? delivery.id,
+    )}`
+  }
 
   async function handleAccept(id: string) {
     const accepted = await acceptRequest(id)
 
     if (accepted) {
-      navigate('/deliveries/active')
+      const delivery = requests.find((item) => item.id === id)
+      navigate(delivery ? deliveryPath(delivery) : '/deliveries/active')
+    }
+  }
+
+  async function handleAcceptBatch(deliveries: Delivery[]) {
+    const accepted = await acceptRequests(
+      deliveries.map((delivery) => delivery.id),
+    )
+
+    if (accepted) {
+      const first = deliveries[0]
+      navigate(first ? deliveryPath(first) : '/deliveries')
     }
   }
 
@@ -73,9 +111,13 @@ export function DeliveriesPage() {
             {
               id: 'available',
               label: t('Available'),
-              count: isOnline ? requests.length : 0,
+              count: isOnline ? visibleOfferCount : 0,
             },
-            { id: 'active', label: t('Active'), count: activeDelivery ? 1 : 0 },
+            {
+              id: 'active',
+              label: t('Active'),
+              count: activeDeliveries.length,
+            },
             { id: 'completed', label: t('Completed') },
           ]}
         />
@@ -132,7 +174,7 @@ export function DeliveriesPage() {
             </div>
           ) : (
             <>
-              {activeDelivery ? (
+              {activeDeliveries.length > 0 ? (
                 <Card padding="sm" className="border-warning/20 bg-warning-soft">
                   <p className="text-[12px] font-medium text-warning">
                     {t(
@@ -152,10 +194,44 @@ export function DeliveriesPage() {
                   </p>
                 </Card>
               ) : null}
-              {requests.length > 0 ? (
+              {visibleOfferCount > 0 ? (
                 <div className="space-y-3">
-                  {requests.map((delivery, index) => (
-                    <Reveal key={delivery.id} index={index}>
+                  {batches.map((batch, index) => (
+                    <Reveal key={batch.batchId} index={index}>
+                      <BatchRequestCard
+                        batchId={batch.batchId}
+                        deliveries={batch.deliveries}
+                        isAccepting={
+                          deliveryActionPending === 'accept-batch' &&
+                          deliveryActionPendingId === batch.batchId
+                        }
+                        isRejecting={
+                          deliveryActionPending === 'reject-batch' &&
+                          deliveryActionPendingId === batch.batchId
+                        }
+                        isBusy={
+                          activeDeliveries.length > 0 ||
+                          (deliveryActionPending !== null &&
+                            deliveryActionPendingId !== batch.batchId)
+                        }
+                        onAccept={() =>
+                          void handleAcceptBatch(batch.deliveries)
+                        }
+                        onReject={(reason) =>
+                          void rejectRequests(
+                            batch.deliveries.map((delivery) => delivery.id),
+                            reason,
+                          )
+                        }
+                      />
+                    </Reveal>
+                  ))}
+
+                  {singles.map((delivery, index) => (
+                    <Reveal
+                      key={delivery.documentId ?? delivery.id}
+                      index={batches.length + index}
+                    >
                       <DeliveryRequestCard
                         delivery={delivery}
                         isAccepting={
@@ -167,7 +243,7 @@ export function DeliveriesPage() {
                           deliveryActionPendingId === delivery.id
                         }
                         isBusy={
-                          Boolean(activeDelivery) ||
+                          activeDeliveries.length > 0 ||
                           (deliveryActionPending !== null &&
                             deliveryActionPendingId !== delivery.id)
                         }
@@ -193,41 +269,100 @@ export function DeliveriesPage() {
                   }
                 />
               )}
+              {hiddenOfferCount > 0 ? (
+                <p className="rounded-xl bg-brand-tint px-3 py-2 text-center text-[11px] leading-relaxed text-ink-muted">
+                  {t(
+                    'Waiting for the rest of a batch before it can be accepted.',
+                  )}
+                </p>
+              ) : null}
             </>
           )
         ) : null}
 
         {tab === 'active' ? (
-          activeDelivery ? (
-            <Card padding="md">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[13px] font-bold text-ink">
-                    {activeDelivery.id}
-                  </p>
-                  <p className="mt-0.5 text-[11.5px] text-ink-muted">
-                    {activeDelivery.pickup.name} →{' '}
-                    {activeDelivery.destination.name}
-                  </p>
-                </div>
-                <Badge tone="brand" size="sm">
-                  {t(deliveryStatusLabels[activeDelivery.status])}
-                </Badge>
-              </div>
+          activeDeliveries.length > 0 ? (
+            <div className="space-y-3">
+              {activeDeliveries.length === 1 && activeDelivery ? (
+                <Card padding="md">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[13px] font-bold text-ink">
+                        {activeDelivery.id}
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] text-ink-muted">
+                        {activeDelivery.pickup.name} →{' '}
+                        {activeDelivery.destination.name}
+                      </p>
+                      {activeDelivery.batchId ? (
+                        <p className="mt-0.5 text-[10.5px] text-ink-soft">
+                          {t('Batch')} · {activeDelivery.batchId}
+                        </p>
+                      ) : null}
+                    </div>
+                    <Badge tone="brand" size="sm">
+                      {t(deliveryStatusLabels[activeDelivery.status])}
+                    </Badge>
+                  </div>
 
-              <div className="mt-4">
-                <DeliveryTimeline delivery={activeDelivery} />
-              </div>
+                  <div className="mt-4">
+                    <DeliveryTimeline delivery={activeDelivery} />
+                  </div>
 
-              <Button
-                className="mt-4"
-                fullWidth
-                isLoading={deliveryActionPending !== null}
-                onClick={() => navigate('/deliveries/active')}
-              >
-                {t('Open active delivery')}
-              </Button>
-            </Card>
+                  <Button
+                    className="mt-4"
+                    fullWidth
+                    isLoading={deliveryActionPending !== null}
+                    onClick={() => navigate(deliveryPath(activeDelivery))}
+                  >
+                    {t('Open active delivery')}
+                  </Button>
+                </Card>
+              ) : (
+                sortedActiveDeliveries.map((delivery) => (
+                  <Card key={delivery.documentId ?? delivery.id} padding="md">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        {delivery.batchId ? (
+                          <p className="text-[10.5px] font-semibold uppercase tracking-wide text-brand">
+                            {t('Batch')} · {delivery.batchId}
+                          </p>
+                        ) : null}
+                        <p className="text-[13px] font-bold text-ink">
+                          {delivery.id}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-ink-muted">
+                          {delivery.pickup.name} →{' '}
+                          {delivery.destination.name}
+                        </p>
+                      </div>
+                      <Badge tone="brand" size="sm">
+                        {t(deliveryStatusLabels[delivery.status])}
+                      </Badge>
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-3 text-[11px] text-ink-muted">
+                      <span>
+                        {t('{count} km', { count: delivery.distanceKm })}
+                      </span>
+                      <span>
+                        {formatCurrency(delivery.earnings, locale)}
+                      </span>
+                    </div>
+
+                    <Button
+                      className="mt-3"
+                      fullWidth
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => navigate(deliveryPath(delivery))}
+                    >
+                      {t('Open active delivery')}
+                    </Button>
+                  </Card>
+                ))
+              )}
+            </div>
           ) : (
             <EmptyState
               icon={Package}

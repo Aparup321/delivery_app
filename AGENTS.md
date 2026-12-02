@@ -574,8 +574,12 @@ their service layer is added:
   Profile and Home render the onboarding record and the Firebase session.
 - **Orders** — Available / Active / Completed tabs. Available requests are gated
   behind availability and the empty state offers a "Go online" action. Offers
-  past their `expiresAt` are removed on a one-second clock, and Accept/Reject is
-  disabled while another delivery is active.
+  past their `expiresAt` are removed on a one-second clock. Admin-grouped orders
+  that share `batchId` appear as one batch card and are accepted or rejected
+  together in one transaction; the group is withheld until every child matches
+  `batchSize`, and the current ceiling is three orders. Active shows every
+  accepted order, with compact cards for a batch and the existing full card for
+  one delivery. Accept/Reject is disabled while any delivery is active.
 - **Live delivery flow** — offers assigned in `delivery_admin` are written to
   `deliveries/{deliveryId}` over the Firestore REST API (assignment
   write-through, built from the console's audit events) and arrive in the
@@ -588,11 +592,13 @@ their service layer is added:
   requests, the active delivery and history entirely from Firestore; mock
   deliveries stay behind the demo-session check in `AppProvider`.
 - **Active delivery** — accepted → pickup arrived → picked up → on the way → drop
-  arrived → delivered, with per-stage primary actions, an interactive
-  Leaflet/OpenStreetMap map in a **Current location** section (pickup, drop and
-  live partner markers, a solid pickup→drop route, a dotted route from the
-  partner to the pickup — or to the drop after pickup — that re-routes once they
-  move 500 m, and a follow-my-location control that fits
+  arrived → delivered, with per-stage primary actions. Batch orders share a
+  switcher on the active screen and keep independent status, OTP, proof and
+  history; one completion never closes the other orders. It also has an
+  interactive Leaflet/OpenStreetMap map in a **Current location** section
+  (pickup, drop and live partner markers, a solid pickup→drop route, a dotted
+  route from the partner to the pickup — or to the drop after pickup — that
+  re-routes once they move 500 m, and a follow-my-location control that fits
   once per delivery; route and geocode requests abort after 8 seconds and show a
   fallback message instead of loading forever), a full-width **Go to map with live
   route** button that
@@ -722,6 +728,11 @@ their service layer is added:
   profile changes are not available in the app: email, address, vehicle, name,
   mobile and KYC details need support or operations. The payout UPI remains
   editable through its Profile control and the withdrawal flow.
+- The Admin App does not create or publish delivery batches yet. The partner app
+  understands `batchId`, `batchSize` and `batchSequence`, but no real grouped
+  offers can arrive until the Admin assignment write-through is updated. The
+  three-order ceiling and all-or-nothing acceptance are client-enforced; a
+  trusted backend is still required for production-grade batch invariants.
 
 ### Verification (run before handing work back)
 

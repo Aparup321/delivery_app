@@ -401,6 +401,16 @@ Nomad • PicDrop · Requirements draft · 6 November 2026
   The withdrawal flow keeps its own existing OTP step. Production must replace
   both client-side demo checks with a backend-issued challenge bound to the
   registered number and the requested UPI change.
+- **2026-12-02 — M41: grouped multi-order acceptance.** The partner app now
+  groups Admin-assigned offers that share `batchId`, requires the full
+  `batchSize` before showing the offer, and accepts or rejects all children in
+  one Firestore transaction (currently up to three orders). The Active tab lists
+  every accepted order, and the active-delivery screen switches between batch
+  orders while keeping each order's OTP, proof, status and history separate. The
+  Admin App still assigns one delivery at a time, so its batch publisher is
+  required before grouped offers can reach the partner; all-or-nothing
+  acceptance and the capacity ceiling are client-enforced pending a trusted
+  backend.
 
 
 

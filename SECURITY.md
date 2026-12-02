@@ -219,6 +219,12 @@ Before launch:
   of the registered phone. Production must issue a short-lived challenge from a
   trusted backend, rate-limit attempts, bind it to the authenticated partner and
   the requested UPI change, and only then update the payout account.
+- Grouped order acceptance enforces the all-or-nothing rule and the three-order
+  ceiling in the client transaction. Firestore rules validate each individual
+  delivery transition but cannot prove that every sibling was accepted. A
+  crafted client could therefore accept batch-tagged deliveries one by one.
+  Production should move batch acceptance/capacity checks to a callable function
+  and deny direct partner writes to batch-linked deliveries.
 - If `VITE_DEMO_DELIVERY_OTP` is set in a production build, a fixed code can
   complete a delivery. Leave it unset in production.
 - No customer card or payment credentials are handled in this app. COD amounts
