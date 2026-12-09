@@ -481,6 +481,24 @@ the Firebase session.
 - If configuration is absent, the app uses the local demo OTP and keeps data in
   `localStorage`, so UI work does not depend on live credentials.
 
+### Partner app connection status
+
+The Partner app connects directly to **DELIVERY** (`delivery-231a0`) with the
+existing Firebase SDK. `src/firebase/config.ts` now fails closed for the NOMAD
+project or any project other than `delivery-231a0`; an unsupported project
+falls back to the local demo and shows a blocking banner on signed-in screens.
+
+| Area | Status |
+| --- | --- |
+| Partner auth, profile, onboarding, KYC status, vehicle, training | Connected to `partners`, `partner_documents`, `vehicles`, `training_progress` |
+| Offers, accept/reject, single and batch assignments, progress, tracking, history | Connected to `deliveries` |
+| Live notifications, support tickets, withdrawals | Connected (`notifications`, `support_tickets`, `payments`) |
+| Earnings totals and yearly chart | Derived from completed `deliveries`; payouts/incentives remain demo/empty |
+| Profile photo and KYC files | Uploads deliberately bypassed (`mediaUploadsEnabled: false`) |
+| Onboarding completion percentage | Computed locally from persisted onboarding fields |
+| Emergency contact | **Blocked:** the deployed `firestore.rules` whitelist (`submissionFields()` / `partnerAppFields()`) has no such field; adding it needs an approved rules deployment |
+| Buyer-code completion | **Not server-authoritative** in this repo: the partner client compares `buyerOtp`/legacy `dropOtp` inside a Firestore transaction. Firestore rules cannot verify a code, so a modified client could mark a delivery delivered. A trusted server/rules change is required; no new backend is added here |
+
 ### Administrator actions from delivery_admin
 
 The admin console writes these fields on `partners/{uid}` through the Firestore

@@ -7,6 +7,17 @@ support fixtures remain mock for the offline prototype only.
 
 ## [Unreleased]
 
+### Added
+
+- **DELIVERY project guard.** `src/firebase/config.ts` rejects the NOMAD
+  project and any project other than `delivery-231a0`. An unsupported project
+  falls back to the local demo and shows a blocking banner instead of silently
+  connecting to the wrong Firestore.
+- **Onboarding completion percentage.** The wizard header now shows the
+  computed percentage of persisted onboarding fields and the current step,
+  using the new `src/utils/onboardingCompletion.ts` helper. The address map is
+  labelled as the preferred delivery location.
+
 ### Changed
 
 - **Buyer-generated delivery code.** Delivery completion now verifies the

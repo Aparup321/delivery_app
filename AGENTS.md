@@ -524,7 +524,9 @@ their service layer is added:
   delivery_admin lists a sign-in-only `partners/{uid}` as **KYC pending** with
   approval disabled until onboarding is submitted, and refreshes synced partner
   records every 60 seconds and on window focus. Delivery, earnings, notification
-  and support data remain mock.
+  and support data remain mock. `src/firebase/config.ts` rejects the NOMAD
+  project and any project other than `delivery-231a0`; an unsupported project
+  falls back to the local demo and shows a blocking banner.
 - **Onboarding** — five design-aligned steps (Personal, KYC + payout, Vehicle,
   Training, Review) with a purple stepper header. The current test build is
   text-only: `src/config/media.ts` hides the profile-photo and document upload
@@ -726,7 +728,14 @@ their service layer is added:
   the partner is told to contact operations. The demo code `4821` exists only
   in development builds. The buyer app is not yet connected to the DELIVERY
   Firebase project, so it cannot write `buyerOtp` until a bridge or a shared
-  project is set up.
+  project is set up. **The comparison still runs in the partner client:** the
+  deployed rules cannot verify a four-digit code, so completion is not
+  server-authoritative. A trusted server or an approved rules/backend change is
+  required; do not describe it as secure verification.
+- Emergency contact and seller-referral fields are not implemented because the
+  deployed rules whitelist (`submissionFields()` / `partnerAppFields()`) rejects
+  them. Persisting them needs an approved rules deployment. The preferred
+  delivery location uses the existing address pin (`addressLocation`).
 - Partner location updates stop when the browser tab is backgrounded; there is
   no background tracking. Continuous tracking needs a native/PWA layer.
 - Closed-app push notifications need Firebase Cloud Messaging plus a Cloud
