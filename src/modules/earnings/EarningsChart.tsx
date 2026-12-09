@@ -25,6 +25,9 @@ export interface EarningsChartProps {
   max: number
   selectedLabel?: string
   onSelect: (point: EarningsChartPoint) => void
+  /** Label every n-th tick; 0 shows all of them. */
+  tickInterval?: number
+  maxBarSize?: number
 }
 
 interface TooltipItem {
@@ -66,6 +69,8 @@ export function EarningsChart({
   max,
   selectedLabel,
   onSelect,
+  tickInterval = 0,
+  maxBarSize = 46,
 }: EarningsChartProps) {
   const { t } = useLanguage()
   const reduced = usePrefersReducedMotion()
@@ -120,7 +125,7 @@ export function EarningsChart({
             dataKey="label"
             tickLine={false}
             axisLine={false}
-            interval={0}
+            interval={tickInterval}
             tick={{ fill: 'var(--color-ink-soft)', fontSize: 10.5 }}
             dy={4}
           />
@@ -133,7 +138,7 @@ export function EarningsChart({
           <Bar
             dataKey="amount"
             radius={[7, 7, 2, 2]}
-            maxBarSize={46}
+            maxBarSize={maxBarSize}
             isAnimationActive={!reduced}
             animationDuration={780}
             animationEasing="ease-out"
