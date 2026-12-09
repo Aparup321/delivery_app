@@ -32,7 +32,7 @@ export interface DeliveryProof {
   latitude?: number
   longitude?: number
   accuracy?: number | null
-  /** True when the test-only delivery code was used instead of dropOtp. */
+  /** True when the test-only delivery code was used instead of the buyer code. */
   demoOverride?: boolean
 }
 
@@ -80,7 +80,15 @@ export interface Delivery {
   expiresInSeconds?: number
   /** Absolute offer deadline from delivery_admin, when the admin set one. */
   expiresAt?: string
-  /** Delivery code issued by delivery_admin for the customer, when provided. */
+  /**
+   * 4-digit completion code generated in the buyer app. This is the primary
+   * code the buyer shows the partner at handover.
+   */
+  buyerOtp?: string
+  /**
+   * Legacy delivery code issued by delivery_admin. Used only when the buyer
+   * app has not written `buyerOtp` for this order.
+   */
   dropOtp?: string
   /** Set when this partner already declined the assigned request. */
   partnerResponse?: DeliveryPartnerResponse

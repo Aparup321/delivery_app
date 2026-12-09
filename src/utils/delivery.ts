@@ -35,7 +35,7 @@ export const nextDeliveryAction: Partial<Record<DeliveryStatus, string>> = {
   in_transit: 'I have reached the drop',
 }
 
-/** Status that requires the customer's delivery code before it can close. */
+/** Status that requires the buyer's delivery code before it can close. */
 export function isAwaitingProof(status: DeliveryStatus): boolean {
   return status === 'drop_arrived'
 }

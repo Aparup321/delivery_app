@@ -273,6 +273,9 @@ export function toDelivery(docId: string, data: unknown): Delivery | null {
       )
       : undefined,
     dropOtp: asText(record.dropOtp) || undefined,
+    buyerOtp: /^\d{4}$/.test(asText(record.buyerOtp))
+      ? asText(record.buyerOtp)
+      : undefined,
     partnerResponse,
     isLive: true,
     acceptedAt: asText(record.acceptedAt) || undefined,
@@ -804,9 +807,11 @@ export async function advanceDeliveryStatus(
 }
 
 /**
- * Verifies the customer's delivery code and closes the job. The code is the
- * one delivery_admin issued on the assignment; there is no fallback value.
- * Returns false when the code does not match; nothing is written in that case.
+ * Verifies the delivery code shown in the buyer app and closes the job. The
+ * buyer app writes `buyerOtp` when the order is placed; the legacy `dropOtp`
+ * issued by delivery_admin is accepted only when that field is absent. The
+ * development-only demo code is the last resort so the prototype can close
+ * jobs. Returns false when the code does not match; nothing is written then.
  */
 export async function completeDeliveryWithOtp(
   uid: string,
@@ -851,7 +856,12 @@ export async function completeDeliveryWithOtp(
         )
       }
 
-      const expected = asText(data.dropOtp)
+      // The buyer app's code is authoritative when present; the
+      // delivery_admin code stays as the compatibility fallback.
+      const buyerCode = asText(data.buyerOtp)
+      const expected = /^\d{4}$/.test(buyerCode)
+        ? buyerCode
+        : asText(data.dropOtp)
       const entered = otp.trim()
       const codeMatches = Boolean(expected) && entered === expected
       const demoMatches =
@@ -860,13 +870,13 @@ export async function completeDeliveryWithOtp(
 
       if (!codeMatches && !demoMatches) {
         if (!expected) {
-          // No code was issued (an offer created before the console started
-          // generating codes). Refuse to close the job without verification.
+          // Neither the buyer app nor the console supplied a code. Refuse to
+          // close the job without verification.
           throw new DeliveryActionError(
             'delivery/no-otp',
             demoDeliveryOtpEnabled
-              ? 'No delivery code was issued for this delivery. Use the demo test code shown above or contact operations.'
-              : 'No delivery code was issued for this delivery. Contact operations to verify the drop and complete it.',
+              ? 'No buyer delivery code is available for this order. Use the demo test code shown above or contact operations.'
+              : 'No buyer delivery code is available for this order. Contact operations to verify the drop and complete it.',
           )
         }
 
