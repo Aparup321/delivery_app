@@ -1463,7 +1463,10 @@ function AppDataProvider({
           return Promise.resolve(false)
         }
 
-        if (otp.trim() !== (delivery.dropOtp ?? DEMO_PROOF_OTP)) {
+        if (
+          otp.trim() !==
+          (delivery.buyerOtp ?? delivery.dropOtp ?? DEMO_PROOF_OTP)
+        ) {
           return Promise.resolve(false)
         }
 
