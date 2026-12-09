@@ -17,6 +17,12 @@ support fixtures remain mock for the offline prototype only.
 
 ### Added
 
+- **Yearly earnings and lifetime totals.** The Earnings screen gains a **Year**
+  view with a year picker, January–December chart buckets, and demo year
+  fixtures for the offline prototype. A new **Total earnings till now** card
+  sums every completed delivery and opens any past year from its per-year
+  breakdown. Live totals continue to derive from completed deliveries in
+  `history`; the yearly chart uses a compact tick interval and bar size.
 - **Multi-order batch acceptance.** The partner app now understands Admin
   grouped offers that share `batchId`, `batchSize` and `batchSequence`. A
   complete group (up to three orders) appears as one batch card and is accepted

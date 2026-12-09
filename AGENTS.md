@@ -476,7 +476,7 @@ their service layer is added:
 
 ## 16. Current implementation state and handoff
 
-> Last updated: 28 November 2026. Read this section before starting work; it
+> Last updated: 9 December 2026. Read this section before starting work; it
 > records what is built, what is intentionally missing, and what an agent
 > picking up the project should do next.
 
@@ -661,9 +661,13 @@ their service layer is added:
   deliveries open one shared read-only details sheet with the route, earnings,
   payment, customer, timeline and handover proof; it closes on Escape or a
   backdrop tap and restores the row's focus. The Earnings screen calculates live
-  today/week/month totals, chart buckets, average and recent jobs from completed
-  deliveries in `history`, so it matches the dashboard. Month bars use the
-  calendar buckets 1-6, 7-12, 13-18, 19-24 and 25-end. The trend is a Recharts
+  today/week/month/year totals, chart buckets, average and recent jobs from
+  completed deliveries in `history`, so it matches the dashboard. The **Year**
+  tab adds a year picker covering every year with completed deliveries plus the
+  current one, and the **Total earnings till now** card sums all completed
+  deliveries with a tappable per-year breakdown that opens that year. Month bars
+  use the calendar buckets 1-6, 7-12, 13-18, 19-24 and 25-end; year bars use
+  January–December with every other label shown. The trend is a Recharts
   bar chart that grows in, shows the amount on hover or tap, and opens that
   range's statement list on click. Under the balance card, **Withdraw earnings**
   shows the available amount (delivered earnings minus requests that are not

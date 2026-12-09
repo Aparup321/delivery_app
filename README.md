@@ -86,7 +86,7 @@ material for the project and are not part of the deployed application.
 | Active delivery | One active order at a time from a batch switcher when multiple orders were accepted. Each order keeps its own map, **Go to map with live route** button, customer chat (`deliveries/{id}/messages`), cancellation flow, timeline, status actions, OTP and handover proof. Completed deliveries show the payout UPI QR; development builds also accept the test delivery code `4821` | Built (Firebase) |
 | Map & tracking | Leaflet + OpenStreetMap markers for pickup, drop and the partner's GPS position; solid pickup→drop route plus a dotted live approach route that re-routes after 500 m; follow mode and configurable providers; route/geocode requests time out after 8 s; GPS fixes older than 2 min are labelled stale | Built (live) |
 | History | Search, status filter and delivery-level earnings; declined offers appear under Cancelled with a red badge and ₹0 earned; tap any row for full delivery details | Built (live + demo fallback) |
-| Earnings & payments | Today/week/month totals, an animated Recharts trend and recent deliveries calculated from completed jobs; month uses 1-6, 7-12, 13-18, 19-24, 25-end buckets; bars show hover amounts and open that bucket's statements; recent jobs open the delivery details sheet; a withdrawal flow lets the partner enter an editable UPI ID, confirm a demo phone OTP and track the request live (one request id is reused across retries; an operations ticket is raised at High priority and credit is promised within 24 hours); payouts/incentives remain demo/empty | Built (live withdrawals; demo payouts) |
+| Earnings & payments | Today/week/month/year totals with a year picker for earlier years, a lifetime "Total earnings till now" card with a per-year breakdown, an animated Recharts trend and recent deliveries calculated from completed jobs; month uses 1-6, 7-12, 13-18, 19-24, 25-end buckets and the year view uses January–December bars; bars show hover amounts and open that bucket's statements; recent jobs open the delivery details sheet; a withdrawal flow lets the partner enter an editable UPI ID, confirm a demo phone OTP and track the request live (one request id is reused across retries; an operations ticket is raised at High priority and credit is promised within 24 hours); payouts/incentives remain demo/empty | Built (live withdrawals; demo payouts) |
 | Notifications | Real-event in-app notifications persisted in Firestore with read state and deep links; covers assigned offers, cancellations, KYC approval, resolved support tickets, payout approval/rejection and account decisions; a new offer also opens a global Accept/Reject alert; background tab gets a system alert | Built (live) |
 | Help & support | FAQs, ticket submission, live ticket feed and status updates; delivery issues create a ticket automatically | Built (live tickets persisted; FAQs are static help content) |
 | Profile & settings | Read-only partner details after onboarding, payout UPI changes verified with a demo OTP to the registered number, English/Hindi/Bengali language switching, persisted alert sound/vibration preference, application status and sign-out | Built (live partner record; demo UPI OTP) |
@@ -397,9 +397,15 @@ fallback when configuration is absent.
   real completed deliveries; the rating cell shows "New" until a rating source
   exists. The offline prototype keeps its labelled demo figures.
 - The Earnings screen uses the same completed-delivery source as the dashboard
-  for live accounts: today/week/month totals, per-delivery average, chart and
-  recent jobs are derived from `history`. Payout history and incentives stay
-  labelled demo/empty until settlement is connected.
+  for live accounts: today/week/month/year totals, per-delivery average, chart
+  and recent jobs are derived from `history`. The **Year** tab lists every year
+  with completed deliveries (oldest to the current year), so earlier years can
+  be opened even when they had none, and the **Total earnings till now** card
+  sums every completed delivery with a tappable per-year breakdown. Month bars
+  use the calendar buckets 1-6, 7-12, 13-18, 19-24, 25-end; year bars use
+  January–December. Demo sessions use the labelled yearly fixtures in
+  `src/mock/earnings.ts`. Payout history and incentives stay labelled
+  demo/empty until settlement is connected.
 - **Withdrawals.** The available balance is the delivered earnings minus every
   request that is not rejected. The partner enters an amount and a UPI ID
   (prefilled with the onboarding payout UPI and editable each time; a changed ID
