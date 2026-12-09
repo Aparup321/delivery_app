@@ -331,19 +331,19 @@ const hindi: Record<string, string> = {
   'Deliver to': 'यहां डिलीवर करें',
   'Delivery progress': 'डिलीवरी प्रगति',
   'Customer note': 'ग्राहक का नोट',
-  'Verify delivery OTP': 'डिलीवरी OTP सत्यापित करें',
-  'Ask the customer for the 4-digit code to close this delivery.':
-    'डिलीवरी पूरी करने के लिए ग्राहक से 4 अंकों का कोड लें।',
-  'The customer can scan this to pay before showing the delivery code.':
-    'ग्राहक डिलीवरी कोड दिखाने से पहले भुगतान के लिए इसे स्कैन कर सकता है।',
-  'Delivery OTP': 'डिलीवरी OTP',
+  "Verify buyer's code": 'खरीदार का कोड सत्यापित करें',
+  'Ask the buyer to share the 4-digit code shown in their app.':
+    'खरीदार से उनके ऐप में दिख रहा 4 अंकों का कोड साझा करने को कहें।',
+  'The buyer can scan this to pay before showing the delivery code.':
+    'खरीदार डिलीवरी कोड दिखाने से पहले भुगतान के लिए इसे स्कैन कर सकता है।',
+  "Buyer's delivery code": 'खरीदार का डिलीवरी कोड',
   '4-digit code': '4 अंकों का कोड',
   'Demo build: use 4821 to complete the delivery.':
     'डेमो बिल्ड: डिलीवरी पूरी करने के लिए 4821 इस्तेमाल करें।',
   'Demo build: use {code} to complete the delivery.':
     'डेमो बिल्ड: डिलीवरी पूरी करने के लिए {code} इस्तेमाल करें।',
-  'No delivery code was issued. Use the demo code shown above for testing, or contact operations.':
-    'कोई डिलीवरी कोड जारी नहीं हुआ। परीक्षण के लिए ऊपर दिखाया गया डेमो कोड इस्तेमाल करें या संचालन टीम से संपर्क करें।',
+  'No buyer code has arrived yet. Use the demo code shown above for testing, or contact operations.':
+    'खरीदार का कोड अभी नहीं आया। परीक्षण के लिए ऊपर दिखाया गया डेमो कोड इस्तेमाल करें या संचालन टीम से संपर्क करें।',
   'Complete delivery': 'डिलीवरी पूरी करें',
   'Delivery completed': 'डिलीवरी पूरी हुई',
   'What went wrong?': 'क्या गलत हुआ?',
@@ -377,10 +377,10 @@ const hindi: Record<string, string> = {
   'Confirm pickup': 'पिकअप की पुष्टि करें',
   'Start the delivery': 'डिलीवरी शुरू करें',
   'I have reached the drop': 'मैं ड्रॉप पहुंच गया',
-  'Enter the 4-digit delivery code from the customer.':
-    'ग्राहक से 4 अंकों का डिलीवरी कोड डालें।',
-  'That code does not match. Check with the customer and try again.':
-    'कोड मेल नहीं खाता। ग्राहक से जांचें और फिर कोशिश करें।',
+  'Enter the 4-digit code shown in the buyer app.':
+    'खरीदार के ऐप में दिख रहा 4 अंकों का कोड दर्ज करें।',
+  'That code does not match. Ask the buyer again and retry.':
+    'कोड मेल नहीं खाता। खरीदार से दोबारा पूछें और फिर कोशिश करें।',
   'New request': 'नया अनुरोध',
   'Order accepted': 'ऑर्डर स्वीकार हुआ',
   'At pickup': 'पिकअप पर',
@@ -910,8 +910,8 @@ const hindi: Record<string, string> = {
   'No earnings recorded yet': 'अभी कोई कमाई दर्ज नहीं हुई है',
   'Completed deliveries will add their earnings here once payout recording is connected.':
     'पेआउट रिकॉर्डिंग जुड़ने के बाद पूर्ण डिलीवरी की कमाई यहां दिखेगी।',
-  'No delivery code was issued for this delivery. Contact operations to verify the drop and complete it.':
-    'इस डिलीवरी के लिए कोई कोड जारी नहीं हुआ। ड्रॉप सत्यापित करने और पूरा करने के लिए ऑपरेशंस से संपर्क करें।',
+  'No buyer code has arrived for this delivery. Contact operations to verify the drop and complete it.':
+    'इस डिलीवरी के लिए खरीदार का कोड नहीं आया। ड्रॉप सत्यापित करने और पूरा करने के लिए ऑपरेशंस से संपर्क करें।',
   'New delivery request {id}': 'नया डिलीवरी अनुरोध {id}',
   '{category} · {pickup} to {drop}. Accept before it expires.':
     '{category} · {pickup} से {drop}। समाप्त होने से पहले स्वीकार करें।',
@@ -1259,19 +1259,19 @@ const bengali: Record<string, string> = {
   'Deliver to': 'এখানে ডেলিভারি করুন',
   'Delivery progress': 'ডেলিভারি অগ্রগতি',
   'Customer note': 'গ্রাহকের নোট',
-  'Verify delivery OTP': 'ডেলিভারি OTP যাচাই করুন',
-  'Ask the customer for the 4-digit code to close this delivery.':
-    'ডেলিভারি শেষ করতে গ্রাহকের কাছ থেকে ৪ সংখ্যার কোড নিন।',
-  'The customer can scan this to pay before showing the delivery code.':
-    'গ্রাহক ডেলিভারি কোড দেখানোর আগে পেমেন্টের জন্য এটি স্ক্যান করতে পারেন।',
-  'Delivery OTP': 'ডেলিভারি OTP',
+  "Verify buyer's code": 'ক্রেতার কোড যাচাই করুন',
+  'Ask the buyer to share the 4-digit code shown in their app.':
+    'ক্রেতাকে তাঁর অ্যাপে দেখানো ৪ সংখ্যার কোড শেয়ার করতে বলুন।',
+  'The buyer can scan this to pay before showing the delivery code.':
+    'ক্রেতা ডেলিভারি কোড দেখানোর আগে পেমেন্টের জন্য এটি স্ক্যান করতে পারেন।',
+  "Buyer's delivery code": 'ক্রেতার ডেলিভারি কোড',
   '4-digit code': '৪ সংখ্যার কোড',
   'Demo build: use 4821 to complete the delivery.':
     'ডেমো বিল্ড: ডেলিভারি শেষ করতে 4821 ব্যবহার করুন।',
   'Demo build: use {code} to complete the delivery.':
     'ডেমো বিল্ড: ডেলিভারি শেষ করতে {code} ব্যবহার করুন।',
-  'No delivery code was issued. Use the demo code shown above for testing, or contact operations.':
-    'কোনো ডেলিভারি কোড জারি হয়নি। পরীক্ষার জন্য উপরে দেখানো ডেমো কোড ব্যবহার করুন অথবা অপারেশনস দলের সাথে যোগাযোগ করুন।',
+  'No buyer code has arrived yet. Use the demo code shown above for testing, or contact operations.':
+    'ক্রেতার কোড এখনও আসেনি। পরীক্ষার জন্য উপরে দেখানো ডেমো কোড ব্যবহার করুন অথবা অপারেশনস দলের সাথে যোগাযোগ করুন।',
   'Complete delivery': 'ডেলিভারি সম্পন্ন করুন',
   'Delivery completed': 'ডেলিভারি সম্পন্ন',
   'What went wrong?': 'কী সমস্যা হয়েছে?',
@@ -1305,10 +1305,10 @@ const bengali: Record<string, string> = {
   'Confirm pickup': 'পিকআপ নিশ্চিত করুন',
   'Start the delivery': 'ডেলিভারি শুরু করুন',
   'I have reached the drop': 'আমি ড্রপে পৌঁছেছি',
-  'Enter the 4-digit delivery code from the customer.':
-    'গ্রাহকের কাছ থেকে ৪ সংখ্যার ডেলিভারি কোড দিন।',
-  'That code does not match. Check with the customer and try again.':
-    'কোড মেলেনি। গ্রাহকের সঙ্গে দেখে আবার চেষ্টা করুন।',
+  'Enter the 4-digit code shown in the buyer app.':
+    'ক্রেতার অ্যাপে দেখানো ৪ সংখ্যার কোড দিন।',
+  'That code does not match. Ask the buyer again and retry.':
+    'কোড মেলেনি। ক্রেতাকে আবার জিজ্ঞাসা করে চেষ্টা করুন।',
   'New request': 'নতুন অনুরোধ',
   'Order accepted': 'অর্ডার গ্রহণ হয়েছে',
   'At pickup': 'পিকআপে',
@@ -1839,8 +1839,8 @@ const bengali: Record<string, string> = {
   'No earnings recorded yet': 'এখনও কোনো আয় রেকর্ড হয়নি',
   'Completed deliveries will add their earnings here once payout recording is connected.':
     'পেআউট রেকর্ডিং যুক্ত হলে সম্পন্ন ডেলিভারির আয় এখানে দেখা যাবে।',
-  'No delivery code was issued for this delivery. Contact operations to verify the drop and complete it.':
-    'এই ডেলিভারির জন্য কোনো কোড ইস্যু করা হয়নি। ড্রপ যাচাই করতে ও সম্পন্ন করতে অপারেশনসের সাথে যোগাযোগ করুন।',
+  'No buyer code has arrived for this delivery. Contact operations to verify the drop and complete it.':
+    'এই ডেলিভারির জন্য ক্রেতার কোড আসেনি। ড্রপ যাচাই করতে ও সম্পন্ন করতে অপারেশনসের সাথে যোগাযোগ করুন।',
   'New delivery request {id}': 'নতুন ডেলিভারি অনুরোধ {id}',
   '{category} · {pickup} to {drop}. Accept before it expires.':
     '{category} · {pickup} থেকে {drop}। মেয়াদ শেষ হওয়ার আগে গ্রহণ করুন।',

@@ -223,7 +223,7 @@ export function ActiveDeliveryPage() {
     }
 
     if (otp.length !== 4) {
-      setOtpError('Enter the 4-digit delivery code from the customer.')
+      setOtpError('Enter the 4-digit code shown in the buyer app.')
       return
     }
 
@@ -240,7 +240,7 @@ export function ActiveDeliveryPage() {
     if (!completed) {
       setOtpError(
         deliveryActionError ??
-          'That code does not match. Check with the customer and try again.',
+          'That code does not match. Ask the buyer again and retry.',
       )
       return
     }
@@ -553,9 +553,9 @@ export function ActiveDeliveryPage() {
           {isAwaitingDropCode ? (
             <Card padding="md">
               <SectionHeading
-                title={t('Verify delivery OTP')}
+                title={t("Verify buyer's code")}
                 subtitle={t(
-                  'Ask the customer for the 4-digit code to close this delivery.',
+                  'Ask the buyer to share the 4-digit code shown in their app.',
                 )}
               />
 
@@ -575,7 +575,7 @@ export function ActiveDeliveryPage() {
                   />
                   <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
                     {t(
-                      'The customer can scan this to pay before showing the delivery code.',
+                      'The buyer can scan this to pay before showing the delivery code.',
                     )}
                   </p>
                 </div>
@@ -597,7 +597,7 @@ export function ActiveDeliveryPage() {
 
               <div className="mt-3">
                 <Input
-                  label={t('Delivery OTP')}
+                  label={t("Buyer's delivery code")}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={4}
@@ -634,15 +634,17 @@ export function ActiveDeliveryPage() {
                   />
                 </div>
               </div>
-              {isLiveSession && !activeDelivery.dropOtp ? (
+              {isLiveSession &&
+              !activeDelivery.buyerOtp &&
+              !activeDelivery.dropOtp ? (
                 <p
                   role="status"
                   className="mt-2 rounded-xl bg-warning-soft px-3 py-2 text-[11.5px] font-medium text-warning"
                 >
                   {t(
                     demoDeliveryOtpEnabled
-                      ? 'No delivery code was issued. Use the demo code shown above for testing, or contact operations.'
-                      : 'No delivery code was issued for this delivery. Contact operations to verify the drop and complete it.',
+                      ? 'No buyer code has arrived yet. Use the demo code shown above for testing, or contact operations.'
+                      : 'No buyer code has arrived for this delivery. Contact operations to verify the drop and complete it.',
                   )}
                 </p>
               ) : null}
