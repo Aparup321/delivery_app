@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useAuth } from '../../context/auth'
 import { useLanguage } from '../../context/language'
 import { isAppCheckConfigured } from '../../firebase'
+import { firebaseProjectError } from '../../firebase/config'
 import { Button } from '../common/Button'
 
 /**
@@ -15,6 +16,29 @@ export function FirebaseStatusBanner() {
   const { t } = useLanguage()
   const [isRetrying, setIsRetrying] = useState(false)
   const appCheckMissing = import.meta.env.PROD && firebase.enabled && !isAppCheckConfigured
+
+  if (firebaseProjectError) {
+    return (
+      <div
+        role="alert"
+        className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2.5"
+      >
+        <div className="flex items-start gap-2.5">
+          <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-surface/70 text-danger">
+            <AlertTriangle className="size-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-semibold text-ink">
+              {t('Unsupported Firebase project')}
+            </p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-muted">
+              {firebaseProjectError}
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (!firebase.enabled || !isAuthenticated || (firebase.connected && !appCheckMissing)) {
     return null

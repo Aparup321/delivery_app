@@ -550,6 +550,8 @@ const hindi: Record<string, string> = {
   'Status is demo data until the verification service is connected.':
     'सत्यापन सेवा जुड़ने तक स्थिति डेमो डेटा है।',
   'Partner Onboarding': 'पार्टनर ऑनबोर्डिंग',
+  '{percent}% complete': '{percent}% पूर्ण',
+  'Step {step} of {total}': 'चरण {step} / {total}',
   Personal: 'व्यक्तिगत',
   KYC: 'KYC',
   Training: 'प्रशिक्षण',
@@ -571,6 +573,9 @@ const hindi: Record<string, string> = {
   Address: 'पता',
   'House, street, area': 'मकान, गली, क्षेत्र',
   'PIN code': 'PIN कोड',
+  'Preferred delivery location': 'पसंदीदा डिलीवरी स्थान',
+  'Pin the area you want to start deliveries from.':
+    'जिस क्षेत्र से डिलीवरी शुरू करना चाहते हैं उसे पिन करें।',
   'KYC Verification': 'KYC सत्यापन',
   'Each file must be JPG or PDF and within 2 MB':
     'हर फाइल JPG या PDF और 2 MB के भीतर हो',
@@ -850,6 +855,7 @@ const hindi: Record<string, string> = {
     'आप केवल दस्तावेज़ संख्याओं के साथ जमा कर सकते हैं; चुनी गई फ़ाइलें अपलोड नहीं की जाएंगी।',
   'Submit without documents': 'दस्तावेज़ों के बिना जमा करें',
   'Firebase is not connected': 'Firebase कनेक्ट नहीं है',
+  'Unsupported Firebase project': 'असमर्थित Firebase प्रोजेक्ट',
   'This session is stored only on this device. Enable Authentication and the Email/Password provider in the Firebase console, then retry.':
     'यह सत्र केवल इस डिवाइस पर सहेजा गया है। Firebase कंसोल में Authentication और Email/Password प्रोवाइडर चालू करें, फिर दोबारा कोशिश करें।',
   'Retry connection': 'कनेक्शन दोबारा जोड़ें',
@@ -1478,6 +1484,8 @@ const bengali: Record<string, string> = {
   'Status is demo data until the verification service is connected.':
     'যাচাই পরিষেবা যুক্ত হওয়া পর্যন্ত স্ট্যাটাস ডেমো ডেটা।',
   'Partner Onboarding': 'পার্টনার অনবোর্ডিং',
+  '{percent}% complete': '{percent}% সম্পূর্ণ',
+  'Step {step} of {total}': 'ধাপ {step} / {total}',
   Personal: 'ব্যক্তিগত',
   KYC: 'KYC',
   Training: 'প্রশিক্ষণ',
@@ -1499,6 +1507,9 @@ const bengali: Record<string, string> = {
   Address: 'ঠিকানা',
   'House, street, area': 'বাড়ি, রাস্তা, এলাকা',
   'PIN code': 'PIN কোড',
+  'Preferred delivery location': 'পছন্দের ডেলিভারি স্থান',
+  'Pin the area you want to start deliveries from.':
+    'যে এলাকা থেকে ডেলিভারি শুরু করতে চান সেটি পিন করুন।',
   'KYC Verification': 'KYC যাচাই',
   'Each file must be JPG or PDF and within 2 MB':
     'প্রতিটি ফাইল JPG বা PDF এবং ২ MB-এর মধ্যে হতে হবে',
@@ -1779,6 +1790,7 @@ const bengali: Record<string, string> = {
     'আপনি শুধু নথির নম্বর দিয়ে জমা দিতে পারেন; নির্বাচিত ফাইল আপলোড হবে না।',
   'Submit without documents': 'নথি ছাড়া জমা দিন',
   'Firebase is not connected': 'Firebase কানেক্ট করা নেই',
+  'Unsupported Firebase project': 'অসমর্থিত Firebase প্রকল্প',
   'This session is stored only on this device. Enable Authentication and the Email/Password provider in the Firebase console, then retry.':
     'এই সেশন শুধু এই ডিভাইসে সংরক্ষিত আছে। Firebase কনসোলে Authentication এবং Email/Password প্রোভাইডার চালু করে আবার চেষ্টা করুন।',
   'Retry connection': 'সংযোগ আবার করুন',

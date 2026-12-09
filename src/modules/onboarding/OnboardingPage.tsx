@@ -52,6 +52,7 @@ import { validateStep } from '../../utils/onboardingValidation'
 import { KycDocumentCard } from './KycDocumentCard'
 import { mediaUploadsEnabled } from '../../config/media'
 import { useModalFocus } from '../../hooks/useModalFocus'
+import { onboardingCompletion } from '../../utils/onboardingCompletion'
 import { AddressMapPicker } from './AddressMapPicker'
 
 const vehicleOptions: Array<{
@@ -128,6 +129,7 @@ export function OnboardingPage() {
   useModalFocus(videoDialogRef, () => setVideoTopic(null), Boolean(videoTopic))
   const [videoFailed, setVideoFailed] = useState(false)
   const uploadFiles = useRef<OnboardingFiles>({ documents: {} })
+  const completion = onboardingCompletion(onboarding)
 
   // Load the clip into a blob before giving it to the player. Playing the file
   // URL directly lets a server that answers with Content-Disposition or a
@@ -454,6 +456,15 @@ export function OnboardingPage() {
               )
             })}
           </ol>
+          <div className="mt-3 flex items-center justify-between text-[10.5px] font-semibold text-white/80">
+            <span>{t('{percent}% complete', { percent: completion })}</span>
+            <span>
+              {t('Step {step} of {total}', {
+                step: step + 1,
+                total: onboardingSteps.length,
+              })}
+            </span>
+          </div>
         </div>
       </header>
 
@@ -584,6 +595,14 @@ export function OnboardingPage() {
                   })
                 }
               />
+              <div className="pt-1">
+                <p className="text-[12.5px] font-semibold text-ink">
+                  {t('Preferred delivery location')}
+                </p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-muted">
+                  {t('Pin the area you want to start deliveries from.')}
+                </p>
+              </div>
               <AddressMapPicker
                 value={onboarding.addressLocation}
                 onChange={(addressLocation) =>
