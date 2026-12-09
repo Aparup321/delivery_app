@@ -1,0 +1,27 @@
+{
+  "name": "fafo-delivery-backend",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DELIVERY-only backend for the Fafo delivery partner and admin applications",
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "main": "lib/src/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "check": "npm run typecheck && npm test",
+    "serve": "npm run build && firebase emulators:start --only functions,firestore --project delivery-231a0",
+    "deploy:functions": "firebase deploy --only functions --project delivery-231a0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^6.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "typescript": "~5.9.3"
+  }
+}
