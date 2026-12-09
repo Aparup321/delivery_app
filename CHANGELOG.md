@@ -7,6 +7,18 @@ support fixtures remain mock for the offline prototype only.
 
 ## [Unreleased]
 
+### Changed
+
+- **Buyer-generated delivery code.** Delivery completion now verifies the
+  4-digit `buyerOtp` that the buyer app is expected to generate and store on
+  the delivery, with the console-issued `dropOtp` kept only as a fallback for
+  older offers. The active-delivery copy, errors and warnings now refer to the
+  buyer app instead of the customer. The development-only `4821` test override
+  and the demo login OTP `123456` are unchanged, and media uploads stay
+  bypassed (`mediaUploadsEnabled: false`). The buyer app currently runs on its
+  own Firebase project, so writing `buyerOtp` into the DELIVERY database needs
+  a bridge (or a shared-project rules addition) before the flow is end-to-end.
+
 ### Removed
 
 - **Profile detail editing.** Removed the **Edit details** entry, the

@@ -120,12 +120,12 @@ The Firebase phone-SMS code path (`sendPhoneOtp` / `confirmPhoneOtp`) stays in
 `src/services/auth.ts` for when the OTP API integration begins.
 
 **Delivery completion demo code.** Development builds accept **`4821`** in the
-active-delivery OTP field as a test override, even when `delivery_admin` issued
-a different `dropOtp`. The admin code is still checked first, and a completion
-made with the demo code is marked `proof.demoOverride: true`. Production builds
-disable the override unless `VITE_DEMO_DELIVERY_OTP=4821` is set at build time;
-leave it empty for a real deployment. The hint is shown only while the override
-is enabled.
+active-delivery code field as a test override, even when the buyer app supplied
+a different `buyerOtp` or `delivery_admin` issued a legacy `dropOtp`. The real
+code is still checked first, and a completion made with the demo code is marked
+`proof.demoOverride: true`. Production builds disable the override unless
+`VITE_DEMO_DELIVERY_OTP=4821` is set at build time; leave it empty for a real
+deployment. The hint is shown only while the override is enabled.
 
 ## 4. Technology stack
 
@@ -528,8 +528,9 @@ write-through publishes each offer with:
   app's Firebase Auth UID) that lets the customer join the delivery chat;
 - category, pickup and destination names, addresses and coordinates;
 - distance, ETA, earnings, item count, payment mode and handling notes;
-- the customer's 4-digit drop code (`dropOtp`) and an absolute `expiresAt`
-  response window (the console's offer timeout);
+- the buyer-app completion code (`buyerOtp`, a 4-digit string generated in the
+  buyer app) and, for older offers, the legacy 4-digit `dropOtp`; plus an
+  absolute `expiresAt` response window (the console's offer timeout);
 - status `assigned` plus the title-case `adminStatus` (`Pending`);
 - optional batch fields: `batchId`, `batchSize` and `batchSequence`. The Admin
   App must publish every child order with the same `batchId` and the exact
@@ -557,10 +558,11 @@ a transaction with a timestamped `events` entry, so retries are idempotent and
 the console sees progress within seconds. Rejecting an offer asks for a short
 text reason and records it in `partnerResponse` without changing the status;
 cancelling records a reason.
-Delivery completes only when the customer's OTP matches the `dropOtp` the
-console issued with the assignment — there is no fallback code. If an offer
-has no code (created before the console started issuing them), the app refuses
-to close the job and tells the partner to contact operations. The same
+Delivery completes only when the code the buyer shows from their app matches
+the `buyerOtp` stored on the delivery. Offers that have no `buyerOtp` fall back
+to the legacy `dropOtp` the console issued with the assignment. Development
+builds keep the test-only `4821` override; production refuses to close a job
+with no code and tells the partner to contact operations. The same
 completion can carry text-only handover details (recipient name, short note)
 and the last GPS fix, stored in `proof`; no photo, signature image or audio is
 required.
@@ -717,10 +719,12 @@ old `src/mock/partner.ts` fixture was removed; Profile renders the onboarding
 record and the session.
 Distance and ETA for console-assigned deliveries are the estimates the console
 computes from service-area coordinates (approximate, not routing-engine
-figures). The delivery drop code is whatever the console issued — there is no
-demo fallback in a live session, and offers without a code cannot be completed
-until operations verifies the drop. No earnings, payout or payment collection
-is written by this integration.
+figures). The delivery code is generated in the buyer app and stored as
+`buyerOtp` on the delivery; older offers fall back to the console-issued
+`dropOtp`. The buyer app currently runs on its own Firebase project, so a
+bridge (or a shared-project rules change) is still required before it can write
+`buyerOtp` into the DELIVERY database. No earnings, payout or payment
+collection is written by this integration.
 
 > **Security:** Vite embeds every `VITE_*` value in the browser bundle.
 > `.env.local` keeps the values out of Git, not out of the browser. Firebase Web

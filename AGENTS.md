@@ -605,7 +605,8 @@ their service layer is added:
   opens Google Maps (`dir_action=navigate`) to the current leg, external
   turn-by-turn navigation per leg, customer contact, issue reporting, a live
   location-sharing status chip (with the last successful GPS update time), and
-  OTP completion against the `dropOtp` the console issued. The customer contact
+  completion against the 4-digit `buyerOtp` generated in the buyer app (older
+  offers fall back to the console-issued `dropOtp`). The customer contact
   card also opens a live **Message customer** chat
   (`deliveries/{id}/messages`, shared with the ordering apps) and a
   **Cancel delivery** reason list that cancels with a recorded reason and a
@@ -720,9 +721,12 @@ their service layer is added:
   from the console, not routing-engine figures. The public OpenStreetMap tile
   servers and the OSRM demo server are defaults, not SLA-backed services;
   `VITE_MAP_TILE_URL` and `VITE_ROUTE_API_BASE` exist for production services.
-- Offers created before the console started issuing `dropOtp` cannot be
-  completed — the partner is told to contact operations. There is no demo OTP
-  in a live session; the demo code `4821` exists only in the offline prototype.
+- Delivery completion is verified against the buyer-app code (`buyerOtp`); an
+  offer with neither `buyerOtp` nor a legacy `dropOtp` cannot be completed and
+  the partner is told to contact operations. The demo code `4821` exists only
+  in development builds. The buyer app is not yet connected to the DELIVERY
+  Firebase project, so it cannot write `buyerOtp` until a bridge or a shared
+  project is set up.
 - Partner location updates stop when the browser tab is backgrounded; there is
   no background tracking. Continuous tracking needs a native/PWA layer.
 - Closed-app push notifications need Firebase Cloud Messaging plus a Cloud
