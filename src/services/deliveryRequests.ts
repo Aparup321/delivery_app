@@ -1,18 +1,14 @@
 import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  runTransaction,
-  updateDoc,
-  where,
-} from 'firebase/firestore'
-import { db } from '../firebase'
-import {
-  adminDeliveryStatus,
-  deliveryDocumentId,
-  type PartnerLocation,
-} from './deliverySync'
+  deliveryApi,
+  DeliveryApiError,
+  isDeliveryBackendConfigured,
+  requireDeliveryApi,
+} from './deliveryApi'
+import type {
+  JobRecord,
+  OfferRecord,
+} from './deliveryApiClient'
+import type { PartnerLocation } from './deliverySync'
 import type {
   Delivery,
   DeliveryCategory,
@@ -22,11 +18,6 @@ import type {
   DeliveryProof,
   DeliveryStatus,
 } from '../types/delivery'
-import { MAX_ACTIVE_ORDERS, nextDeliveryStatus } from '../utils/delivery'
-import {
-  demoDeliveryOtp,
-  demoDeliveryOtpEnabled,
-} from '../config/demoDelivery'
 
 /** Stable codes the UI can turn into an actionable message. */
 export type DeliveryActionCode =
@@ -38,6 +29,11 @@ export type DeliveryActionCode =
   | 'delivery/invalid-transition'
   | 'delivery/invalid-batch'
   | 'delivery/no-otp'
+  | 'delivery/invalid-code'
+  | 'delivery/code-locked'
+  | 'delivery/verification-unavailable'
+  | 'delivery/service-unavailable'
+  | 'delivery/conflict'
   | 'firestore/permission-denied'
   | 'firestore/unavailable'
 
@@ -51,767 +47,500 @@ export class DeliveryActionError extends Error {
   }
 }
 
-function requireDb() {
-  if (!db) {
-    throw new DeliveryActionError(
-      'firebase/not-connected',
-      'Firebase is not connected. Reconnect from the banner, then try again.',
-    )
-  }
+function apiFailure(error: unknown): DeliveryActionError {
+  if (error instanceof DeliveryActionError) return error
 
-  return db
-}
+  if (error instanceof DeliveryApiError) {
+    const code = error.code
+    const mapped: DeliveryActionCode =
+      code === 'OFFER_EXPIRED'
+        ? 'delivery/expired'
+        : code === 'OFFER_ALREADY_ACCEPTED' ||
+            code === 'INVALID_TRANSITION' ||
+            code === 'CONFLICT' ||
+            code === 'ALREADY_DELIVERED' ||
+            code === 'PRECONDITION_FAILED'
+          ? 'delivery/conflict'
+          : code === 'CODE_INVALID'
+            ? 'delivery/invalid-code'
+            : code === 'CODE_LOCKED' || code === 'RATE_LIMITED'
+              ? 'delivery/code-locked'
+              : code === 'CODE_NOT_ISSUED' || code === 'CODE_EXPIRED'
+                ? 'delivery/no-otp'
+                : code === 'NETWORK_UNAVAILABLE' ||
+                    code === 'DELIVERY_API_NOT_CONFIGURED' ||
+                    code === 'NOT_CONFIGURED' ||
+                    code === 'HTTP_404'
+                  ? 'delivery/service-unavailable'
+                  : code === 'PARTNER_NOT_APPROVED' ||
+                      code === 'ACCOUNT_PAUSED' ||
+                      code === 'UNAUTHENTICATED' ||
+                      code === 'FORBIDDEN'
+                    ? 'firebase/not-connected'
+                    : 'delivery/unavailable'
 
-function firestoreError(error: unknown): DeliveryActionError {
-  if (error instanceof DeliveryActionError) {
-    return error
-  }
-
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error
-      ? String((error as { code: unknown }).code)
-      : 'unknown'
-
-  if (code === 'permission-denied') {
-    return new DeliveryActionError(
-      'firestore/permission-denied',
-      'Firestore blocked this delivery update. Deploy the Firestore rules, then try again.',
-    )
+    return new DeliveryActionError(mapped, error.message)
   }
 
   return new DeliveryActionError(
-    'firestore/unavailable',
-    'This delivery could not be updated. Check your connection and try again.',
+    'delivery/unavailable',
+    error instanceof Error
+      ? error.message
+      : 'The delivery service could not complete that action.',
   )
 }
 
-function asText(value: unknown): string {
+function requireOfferId(delivery: Delivery): string {
+  if (!delivery.offerId) {
+    throw new DeliveryActionError(
+      'delivery/unavailable',
+      'This request has no backend offer id. Refresh the offer list.',
+    )
+  }
+  return delivery.offerId
+}
+
+function requireJobId(delivery: Delivery): string {
+  if (!delivery.documentId) {
+    throw new DeliveryActionError(
+      'delivery/unavailable',
+      'This job has no backend id. Refresh the job list.',
+    )
+  }
+  return delivery.documentId
+}
+
+function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-function asNumber(value: unknown, fallback = 0): number {
-  const parsed = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(parsed) ? parsed : fallback
+function number(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-const DELIVERY_STATUSES: DeliveryStatus[] = [
-  'assigned',
-  'accepted',
-  'pickup_arrived',
-  'picked_up',
-  'in_transit',
-  'drop_arrived',
-  'delivered',
-  'cancelled',
-]
-
-function asStatus(value: unknown): DeliveryStatus | null {
-  const status = asText(value)
-  return DELIVERY_STATUSES.includes(status as DeliveryStatus)
-    ? (status as DeliveryStatus)
-    : null
+function paise(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
+  return Math.round(value) / 100
 }
 
-function asCategory(value: unknown): DeliveryCategory {
-  return asText(value) === 'Restaurant' ? 'Restaurant' : 'Grocery'
+function categoryOf(job: JobRecord): DeliveryCategory {
+  return job.sourceType === 'restaurant' ? 'Restaurant' : 'Grocery'
 }
 
-function asPaymentMode(value: unknown): Delivery['paymentMode'] {
-  const mode = asText(value).toLowerCase()
-  if (mode.includes('upi')) return 'UPI'
-  return mode.includes('cash') ? 'Cash on delivery' : 'Prepaid'
-}
-
-function asStop(value: unknown): Delivery['pickup'] | null {
-  if (typeof value !== 'object' || value === null) {
-    return null
+function statusOf(value: JobRecord['status']): DeliveryStatus {
+  switch (value) {
+    case 'ACCEPTED':
+      return 'accepted'
+    case 'PICKUP_ARRIVED':
+      return 'pickup_arrived'
+    case 'PICKED_UP':
+      return 'picked_up'
+    case 'IN_TRANSIT':
+      return 'in_transit'
+    case 'DROP_ARRIVED':
+      return 'drop_arrived'
+    case 'DELIVERED':
+      return 'delivered'
+    case 'CANCELLED':
+      return 'cancelled'
+    default:
+      // DRAFT, READY_FOR_ASSIGNMENT and OFFERED are all request-stage jobs
+      // for the partner UI.
+      return 'assigned'
   }
-
-  const record = value as Record<string, unknown>
-  const name = asText(record.name)
-  const address = asText(record.address)
-  const latitude = asNumber(record.latitude, Number.NaN)
-  const longitude = asNumber(record.longitude, Number.NaN)
-
-  if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    return null
-  }
-
-  return { name, address, latitude, longitude }
 }
 
-function asEvents(value: unknown): DeliveryEvent[] {
-  if (!Array.isArray(value)) {
-    return []
-  }
-
-  return value.flatMap((item) => {
-    if (typeof item !== 'object' || item === null) {
-      return []
-    }
-
-    const record = item as Record<string, unknown>
-    const status = asStatus(record.status)
-    const at = asText(record.at)
-    return status && at ? [{ status, at }] : []
-  })
-}
-
-function asLocation(value: unknown): DeliveryLocation | null {
-  if (typeof value !== 'object' || value === null) {
-    return null
-  }
-
-  const record = value as Record<string, unknown>
-  const latitude = asNumber(record.latitude, Number.NaN)
-  const longitude = asNumber(record.longitude, Number.NaN)
-
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    return null
-  }
-
+function stop(
+  primary: Record<string, unknown> | undefined,
+  fallback: Record<string, unknown> | undefined,
+  fallbackName: string,
+) {
+  const source = primary ?? fallback ?? {}
   return {
-    latitude,
-    longitude,
-    accuracy: typeof record.accuracy === 'number' ? record.accuracy : null,
-    updatedAt: asText(record.updatedAt) || new Date().toISOString(),
+    name: text(source.name) || fallbackName,
+    address: text(source.address),
+    latitude: number(source.latitude),
+    longitude: number(source.longitude),
+  }
+}
+
+function eventsOf(job: JobRecord): DeliveryEvent[] {
+  if (!Array.isArray(job.events)) return []
+  const events: DeliveryEvent[] = []
+  for (const event of job.events) {
+    const type = text(event.type).toUpperCase()
+    const at = text(event.at)
+    if (!at) continue
+    const status: DeliveryStatus | null =
+      type.includes('DELIVERED')
+        ? 'delivered'
+        : type.includes('DROP_ARRIVED')
+          ? 'drop_arrived'
+          : type.includes('IN_TRANSIT')
+            ? 'in_transit'
+            : type.includes('PICKED_UP')
+              ? 'picked_up'
+              : type.includes('PICKUP_ARRIVED')
+                ? 'pickup_arrived'
+                : type.includes('ACCEPTED')
+                  ? 'accepted'
+                  : type.includes('CANCELLED')
+                    ? 'cancelled'
+                    : null
+    if (status) events.push({ status, at })
+  }
+  return events
+}
+
+function proofOf(job: JobRecord): DeliveryProof | undefined {
+  const proof = job.proof
+  if (!proof || typeof proof !== 'object') return undefined
+  const verifiedAt = text(proof.verifiedAt)
+  if (!verifiedAt) return undefined
+  return {
+    method: 'otp',
+    verifiedAt,
+    ...(text(proof.recipientName)
+      ? { recipientName: text(proof.recipientName) }
+      : {}),
+    ...(text(proof.note) ? { note: text(proof.note) } : {}),
+    ...(typeof proof.latitude === 'number' ? { latitude: proof.latitude } : {}),
+    ...(typeof proof.longitude === 'number'
+      ? { longitude: proof.longitude }
+      : {}),
+    ...(typeof proof.accuracy === 'number' || proof.accuracy === null
+      ? { accuracy: proof.accuracy as number | null }
+      : {}),
   }
 }
 
 /**
- * Turns one `deliveries/{id}` document into the partner-app Delivery model.
- * Returns null for records that lack the shared-contract essentials, so a
- * malformed document can never reach the request or active-delivery UI.
+ * Maps an approved-contract job into the existing UI model. The API does not
+ * return a delivery code; the client never receives one.
  */
-export function toDelivery(docId: string, data: unknown): Delivery | null {
-  if (typeof data !== 'object' || data === null) {
-    return null
-  }
-
-  const record = data as Record<string, unknown>
-  const status = asStatus(record.status)
-
-  if (!status) {
-    return null
-  }
-
-  const pickup = asStop(record.pickup)
-  const destination = asStop(record.destination)
-
-  if (!pickup || !destination) {
-    return null
-  }
-
-  const displayId = asText(record.displayId)
-  const batchId = asText(record.batchId) || undefined
-  const batchSize = Math.max(
-    0,
-    Math.round(asNumber(record.batchSize, Number.NaN)),
-  )
-  const batchSequence = Math.max(
-    0,
-    Math.round(asNumber(record.batchSequence, Number.NaN)),
-  )
-  const expiresAt = asText(record.expiresAt) || undefined
-  const proofRecord =
-    typeof record.proof === 'object' && record.proof !== null
-      ? (record.proof as Record<string, unknown>)
-      : null
-  const proof: DeliveryProof | undefined =
-    proofRecord && asText(proofRecord.verifiedAt)
-      ? { method: 'otp', verifiedAt: asText(proofRecord.verifiedAt) }
-      : undefined
-  const responseRecord =
-    typeof record.partnerResponse === 'object' && record.partnerResponse !== null
-      ? (record.partnerResponse as Record<string, unknown>)
-      : null
-  const partnerResponse =
-    responseRecord && asText(responseRecord.decision) === 'rejected'
-      ? {
-        decision: 'rejected' as const,
-        at: asText(responseRecord.at) || new Date().toISOString(),
-        reason: asText(responseRecord.reason) || undefined,
-      }
-      : undefined
-  const customerPhone = asText(record.customerPhone)
-  const customerPhoneMasked = asText(record.customerPhoneMasked)
+export function jobToDelivery(
+  job: JobRecord,
+  offer?: OfferRecord,
+): Delivery {
+  const payment = job.payment ?? {}
+  const mode = text(payment.mode).toLowerCase()
+  const packageInfo = job.package ?? {}
+  const buyer = job.buyer ?? {}
+  const seller = job.seller ?? {}
+  const earnings = paise(payment.partnerEarningsPaise) ?? paise(payment.earningsPaise)
+  const distance =
+    typeof job.distanceKm === 'number'
+      ? job.distanceKm
+      : typeof (payment as Record<string, unknown>).distanceMeters === 'number'
+        ? number((payment as Record<string, unknown>).distanceMeters) / 1000
+        : 0
 
   return {
-    id: displayId || `#${docId}`,
-    documentId: docId,
-    batchId,
-    batchSize: Number.isFinite(batchSize) && batchSize > 0 ? batchSize : undefined,
-    batchSequence:
-      Number.isFinite(batchSequence) && batchSequence > 0
-        ? batchSequence
-        : undefined,
-    category: asCategory(record.category),
-    pickup,
-    destination,
-    distanceKm: asNumber(record.distanceKm),
-    etaMinutes: Math.round(asNumber(record.etaMinutes)),
-    earnings: asNumber(record.earnings),
-    itemCount: Math.max(0, Math.round(asNumber(record.itemCount))),
-    paymentMode: asPaymentMode(record.paymentMode),
-    orderValue:
-      typeof record.orderValue === 'number' ? record.orderValue : undefined,
-    collectAmount:
-      typeof record.collectAmount === 'number'
-        ? record.collectAmount
-        : undefined,
-    customerName: asText(record.customerName) || 'Customer',
-    customerPhone: customerPhone || customerPhoneMasked || '',
-    note: asText(record.note) || undefined,
-    requestedAt: asText(record.requestedAt) || new Date().toISOString(),
-    expiresAt,
-    expiresInSeconds: expiresAt
-      ? Math.max(
-        0,
-        Math.round(
-          (new Date(expiresAt).getTime() - Date.now()) / 1000,
-        ),
-      )
-      : undefined,
-    dropOtp: asText(record.dropOtp) || undefined,
-    buyerOtp: /^\d{4}$/.test(asText(record.buyerOtp))
-      ? asText(record.buyerOtp)
-      : undefined,
-    partnerResponse,
+    id: job.displayId || job.id,
+    documentId: job.id,
+    offerId: offer?.id ?? job.activeOfferId ?? undefined,
+    batchId: job.batchId,
+    batchSize: job.batchSize,
+    batchSequence: job.batchSequence,
+    category: categoryOf(job),
+    pickup: stop(job.pickup, seller, 'Pickup'),
+    destination: stop(job.drop, buyer, 'Delivery address'),
+    distanceKm: distance,
+    etaMinutes: number(
+      job.etaMinutes ?? (job as unknown as Record<string, unknown>).eta,
+    ),
+    earnings: earnings ?? 0,
+    itemCount: number(packageInfo.itemCount ?? job.itemCount),
+    paymentMode:
+      mode === 'cod'
+        ? 'Cash on delivery'
+        : mode === 'upi'
+          ? 'UPI'
+          : 'Prepaid',
+    orderValue: paise(payment.orderValuePaise),
+    collectAmount: paise(payment.collectAmountPaise),
+    customerName: text(buyer.name) || 'Customer',
+    customerPhone: text(buyer.phoneMasked) || text(buyer.phone),
+    note: text(buyer.instructions),
+    requestedAt: job.createdAt ?? new Date().toISOString(),
+    expiresAt: offer?.expiresAt ?? undefined,
     isLive: true,
-    acceptedAt: asText(record.acceptedAt) || undefined,
-    completedAt: asText(record.completedAt) || undefined,
-    status,
-    events: asEvents(record.events),
-    proof,
-    cancellationReason: asText(record.cancellationReason) || undefined,
+    acceptedAt:
+      job.status === 'ACCEPTED' ||
+      job.status === 'PICKUP_ARRIVED' ||
+      job.status === 'PICKED_UP' ||
+      job.status === 'IN_TRANSIT' ||
+      job.status === 'DROP_ARRIVED' ||
+      job.status === 'DELIVERED'
+        ? job.updatedAt
+        : undefined,
+    completedAt: job.status === 'DELIVERED' ? job.updatedAt : undefined,
+    status: statusOf(job.status),
+    events: eventsOf(job),
+    proof: proofOf(job),
   }
 }
 
-export interface LiveDeliverySnapshot {
+interface LiveDeliverySnapshot {
   deliveries: Delivery[]
   locations: Record<string, DeliveryLocation | null>
 }
 
-/** Current partner position stored on each delivery document. */
-function readLocations(
-  docs: Array<{ id: string; data: unknown }>,
-): Record<string, DeliveryLocation | null> {
+function locationsOf(jobs: JobRecord[]): Record<string, DeliveryLocation | null> {
   const locations: Record<string, DeliveryLocation | null> = {}
-
-  for (const item of docs) {
-    if (typeof item.data !== 'object' || item.data === null) {
+  for (const job of jobs) {
+    const value = job.currentLocation
+    if (!value || typeof value !== 'object') {
+      locations[job.id] = null
       continue
     }
-
-    locations[item.id] = asLocation(
-      (item.data as Record<string, unknown>).currentLocation,
-    )
+    if (
+      typeof value.latitude === 'number' &&
+      typeof value.longitude === 'number' &&
+      typeof value.updatedAt === 'string'
+    ) {
+      locations[job.id] = {
+        latitude: value.latitude,
+        longitude: value.longitude,
+        accuracy:
+          typeof value.accuracy === 'number' || value.accuracy === null
+            ? (value.accuracy as number | null)
+            : null,
+        updatedAt: value.updatedAt,
+      }
+    } else {
+      locations[job.id] = null
+    }
   }
-
   return locations
 }
 
+async function readOffers(): Promise<Delivery[]> {
+  const api = requireDeliveryApi()
+  const offers = await api.offers()
+  const deliveries: Delivery[] = []
+
+  for (const offer of offers) {
+    let detail = offer
+    if (!detail.job) {
+      try {
+        detail = await api.offer(offer.id)
+      } catch {
+        detail = offer
+      }
+    }
+    const job = detail.job
+    if (!job) continue
+    deliveries.push(jobToDelivery(job, detail))
+  }
+
+  return deliveries
+}
+
+async function readJobs(): Promise<{ deliveries: Delivery[]; jobs: JobRecord[] }> {
+  const api = requireDeliveryApi()
+  const jobs = (await api.jobs()).filter(
+    (job) =>
+      job.status !== 'OFFERED' &&
+      job.status !== 'READY_FOR_ASSIGNMENT' &&
+      job.status !== 'DRAFT',
+  )
+  // The list endpoint omits events; the status endpoint supplies the timeline
+  // for active jobs. History rows stay as-is to avoid an N+1 over every page.
+  const enriched = await Promise.all(
+    jobs.map(async (job) => {
+      if (job.status === 'DELIVERED' || job.status === 'CANCELLED') return job
+      try {
+        const status = await api.jobStatus(job.id)
+        return { ...job, events: status.events }
+      } catch {
+        return job
+      }
+    }),
+  )
+  return {
+    deliveries: enriched.map((job) => jobToDelivery(job)),
+    jobs: enriched,
+  }
+}
+
 /**
- * Live subscription to every delivery assigned to the signed-in partner.
- * Firestore rules restrict the query to documents whose `partnerUid` matches
- * the authenticated UID, so no other partner's records can arrive here.
+ * Polls the two read endpoints because the approved contract has no socket or
+ * change-feed. Firestore is never read for delivery data.
  */
+const refreshCallbacks = new Set<() => void>()
+
+export function refreshPartnerDeliveries(): void {
+  for (const refresh of refreshCallbacks) refresh()
+}
+
 export function subscribePartnerDeliveries(
   uid: string,
   onUpdate: (snapshot: LiveDeliverySnapshot) => void,
   onError: (error: DeliveryActionError) => void,
 ): () => void {
-  if (!db) {
+  void uid
+
+  if (!isDeliveryBackendConfigured || !deliveryApi) {
     onError(
       new DeliveryActionError(
-        'firebase/not-connected',
-        'Firebase is not connected. Reconnect from the banner, then try again.',
+        'delivery/service-unavailable',
+        'The delivery service is not configured for this build. Contact operations.',
       ),
     )
     return () => {}
   }
 
-  const firestore = db
-  const constraints = [where('partnerUid', '==', uid)]
+  let active = true
+  let inFlight = false
+  let timer: number | null = null
 
-  return onSnapshot(
-    query(collection(firestore, 'deliveries'), ...constraints),
-    (snapshot) => {
-      const docs = snapshot.docs.map((item) => ({
-        id: item.id,
-        data: item.data(),
-      }))
-      const deliveries = docs
-        .map((item) => toDelivery(item.id, item.data))
-        .filter((item): item is Delivery => item !== null)
+  const refresh = async () => {
+    if (!active || inFlight) return
+    inFlight = true
+    try {
+      const [offerDeliveries, jobResult] = await Promise.all([
+        readOffers(),
+        readJobs(),
+      ])
+      if (!active) return
 
-      onUpdate({ deliveries, locations: readLocations(docs) })
-    },
-    (error) => {
-      onError(firestoreError(error))
-    },
-  )
-}
+      const byJob = new Map<string, Delivery>()
+      for (const delivery of jobResult.deliveries) {
+        if (delivery.documentId) byJob.set(delivery.documentId, delivery)
+      }
+      for (const delivery of offerDeliveries) {
+        if (delivery.documentId) byJob.set(delivery.documentId, delivery)
+      }
 
-function deliveryRef(delivery: Delivery) {
-  const firestore = requireDb()
-  // Prefer the real document id. The display id can differ for orders created
-  // by another system, and writing by display id would update the wrong doc.
-  return doc(firestore, 'deliveries', delivery.documentId ?? deliveryDocumentId(delivery.id))
-}
-
-function assertAssigned(
-  data: Record<string, unknown>,
-  uid: string,
-  now: string,
-) {
-  if (asText(data.partnerUid) !== uid) {
-    throw new DeliveryActionError(
-      'delivery/not-assigned',
-      'This delivery is no longer offered to you. The list will refresh in a moment.',
-    )
+      onUpdate({
+        deliveries: [...byJob.values()],
+        locations: locationsOf(jobResult.jobs),
+      })
+    } catch (error) {
+      if (active) onError(apiFailure(error))
+    } finally {
+      inFlight = false
+    }
   }
 
-  if (asStatus(data.status) !== 'assigned') {
-    throw new DeliveryActionError(
-      'delivery/unavailable',
-      'This delivery is no longer waiting for your response.',
-    )
-  }
+  void refresh()
+  refreshCallbacks.add(refresh)
+  timer = window.setInterval(() => void refresh(), 8_000)
 
-  const expiresAt = asText(data.expiresAt)
-
-  if (expiresAt && new Date(expiresAt).getTime() <= new Date(now).getTime()) {
-    throw new DeliveryActionError(
-      'delivery/expired',
-      'This request expired before it could be accepted.',
-    )
+  return () => {
+    active = false
+    refreshCallbacks.delete(refresh)
+    if (timer !== null) window.clearInterval(timer)
   }
 }
 
-/**
- * Accepts an assigned request inside a Firestore transaction. The transaction
- * re-reads the document, so two devices racing on the same offer cannot both
- * flip it; the Security Rules independently reject any write that changes the
- * status from anything other than `assigned`.
- */
 export async function acceptAssignedDelivery(
   uid: string,
   delivery: Delivery,
 ): Promise<void> {
+  void uid
   try {
-    const firestore = requireDb()
-    const ref = deliveryRef(delivery)
-    const now = new Date().toISOString()
-
-    await runTransaction(firestore, async (transaction) => {
-      const snapshot = await transaction.get(ref)
-      const data = snapshot.data() as Record<string, unknown> | undefined
-
-      if (!snapshot.exists() || !data) {
-        throw new DeliveryActionError(
-          'delivery/not-found',
-          'This delivery is no longer available.',
-        )
-      }
-
-      // Ownership is checked before the idempotency shortcut so a retry can
-      // never report success for a delivery that belongs to another partner.
-      if (asText(data.partnerUid) !== uid) {
-        throw new DeliveryActionError(
-          'delivery/not-assigned',
-          'This delivery is no longer offered to you. The list will refresh in a moment.',
-        )
-      }
-
-      // A retry after a successful accept is an idempotent no-op.
-      if (asStatus(data.status) === 'accepted') {
-        return
-      }
-
-      assertAssigned(data, uid, now)
-
-      transaction.update(ref, {
-        status: 'accepted',
-        adminStatus: adminDeliveryStatus('accepted'),
-        acceptedAt: now,
-        events: [...asEvents(data.events), { status: 'accepted', at: now }],
-        updatedAt: now,
-      })
-    })
+    await requireDeliveryApi().acceptOffer(requireOfferId(delivery))
+    refreshPartnerDeliveries()
   } catch (error) {
-    throw firestoreError(error)
-  }
-}
-
-interface ValidatedBatch {
-  batchId: string
-  deliveries: Delivery[]
-}
-
-/**
- * A batch is a set of independently stored deliveries assigned together. The
- * expected size comes from dispatch, so the partner cannot accept a partial
- * group when another child write is delayed.
- */
-function validateBatch(deliveries: Delivery[]): ValidatedBatch {
-  const unique = new Map<string, Delivery>()
-
-  for (const delivery of deliveries) {
-    unique.set(delivery.documentId ?? delivery.id, delivery)
-  }
-
-  const items = [...unique.values()]
-  const batchId = asText(items[0]?.batchId)
-
-  if (items.length < 2) {
-    throw new DeliveryActionError(
-      'delivery/invalid-batch',
-      'A batch needs at least two orders. Refresh the request list.',
-    )
-  }
-
-  if (items.length > MAX_ACTIVE_ORDERS) {
-    throw new DeliveryActionError(
-      'delivery/invalid-batch',
-      'This batch has more orders than you can carry at once.',
-    )
-  }
-
-  if (!batchId || items.some((delivery) => asText(delivery.batchId) !== batchId)) {
-    throw new DeliveryActionError(
-      'delivery/invalid-batch',
-      'These orders do not belong to the same batch. Refresh the request list.',
-    )
-  }
-
-  const sizes = items.map((delivery) =>
-    Math.round(asNumber(delivery.batchSize, Number.NaN)),
-  )
-
-  if (
-    sizes.some(
-      (size) => !Number.isFinite(size) || size !== items.length,
-    )
-  ) {
-    throw new DeliveryActionError(
-      'delivery/invalid-batch',
-      'This batch is incomplete. Wait for every order before accepting it.',
-    )
-  }
-
-  return {
-    batchId,
-    deliveries: [...items].sort((left, right) => {
-      const leftSequence = left.batchSequence ?? 0
-      const rightSequence = right.batchSequence ?? 0
-      return leftSequence - rightSequence
-    }),
+    throw apiFailure(error)
   }
 }
 
 /**
- * Accepts every order in an Admin-grouped batch in one Firestore transaction.
- * The whole group is accepted or nothing is changed. A retry after success is
- * an idempotent no-op.
+ * The approved first-release contract has no grouped batch endpoint. Existing
+ * batch UI is preserved, but acceptance calls the single-offer endpoint for
+ * each child and is not atomic.
  */
 export async function acceptAssignedBatch(
   uid: string,
   deliveries: Delivery[],
 ): Promise<void> {
-  const batch = validateBatch(deliveries)
-
+  void uid
   try {
-    const firestore = requireDb()
-    const refs = batch.deliveries.map(deliveryRef)
-    const now = new Date().toISOString()
-
-    await runTransaction(firestore, async (transaction) => {
-      const snapshots = []
-
-      for (const ref of refs) {
-        snapshots.push(await transaction.get(ref))
-      }
-
-      let alreadyAccepted = 0
-
-      for (const [index, snapshot] of snapshots.entries()) {
-        const data = snapshot.data() as Record<string, unknown> | undefined
-        const delivery = batch.deliveries[index]
-
-        if (!snapshot.exists() || !data) {
-          throw new DeliveryActionError(
-            'delivery/not-found',
-            'One of these orders is no longer available.',
-          )
-        }
-
-        if (asText(data.partnerUid) !== uid) {
-          throw new DeliveryActionError(
-            'delivery/not-assigned',
-            'These orders are no longer offered to you. The list will refresh in a moment.',
-          )
-        }
-
-        if (
-          asText(data.batchId) !== batch.batchId ||
-          Math.round(asNumber(data.batchSize, 0)) !== batch.deliveries.length
-        ) {
-          throw new DeliveryActionError(
-            'delivery/invalid-batch',
-            'This batch changed before it could be accepted. Refresh the request list.',
-          )
-        }
-
-        const status = asStatus(data.status)
-
-        if (status === 'accepted') {
-          alreadyAccepted += 1
-          continue
-        }
-
-        const response =
-          typeof data.partnerResponse === 'object' &&
-          data.partnerResponse !== null
-            ? (data.partnerResponse as Record<string, unknown>)
-            : null
-
-        if (asText(response?.decision) === 'rejected') {
-          throw new DeliveryActionError(
-            'delivery/unavailable',
-            'This batch is no longer available for acceptance.',
-          )
-        }
-
-        assertAssigned(data, uid, now)
-
-        if (!delivery) {
-          throw new DeliveryActionError(
-            'delivery/not-found',
-            'One of these orders is no longer available.',
-          )
-        }
-      }
-
-      if (alreadyAccepted === refs.length) {
-        return
-      }
-
-      if (alreadyAccepted > 0) {
-        throw new DeliveryActionError(
-          'delivery/invalid-batch',
-          'This batch was partly updated. Refresh before trying again.',
-        )
-      }
-
-      for (const [index, snapshot] of snapshots.entries()) {
-        const data = snapshot.data() as Record<string, unknown> | undefined
-
-        if (!data) {
-          continue
-        }
-
-        transaction.update(refs[index]!, {
-          status: 'accepted',
-          adminStatus: adminDeliveryStatus('accepted'),
-          acceptedAt: now,
-          events: [...asEvents(data.events), { status: 'accepted', at: now }],
-          updatedAt: now,
-        })
-      }
-    })
+    const api = requireDeliveryApi()
+    for (const delivery of deliveries) {
+      await api.acceptOffer(requireOfferId(delivery))
+    }
+    refreshPartnerDeliveries()
   } catch (error) {
-    throw firestoreError(error)
+    throw apiFailure(error)
   }
 }
 
-/** Rejects every order in an Admin-grouped batch as one decision. */
-export async function rejectAssignedBatch(
-  uid: string,
-  deliveries: Delivery[],
-  reason = '',
-): Promise<void> {
-  const batch = validateBatch(deliveries)
-
-  try {
-    const firestore = requireDb()
-    const refs = batch.deliveries.map(deliveryRef)
-    const now = new Date().toISOString()
-    const trimmedReason = reason.trim().slice(0, 160)
-
-    await runTransaction(firestore, async (transaction) => {
-      const snapshots = []
-
-      for (const ref of refs) {
-        snapshots.push(await transaction.get(ref))
-      }
-
-      for (const [index, snapshot] of snapshots.entries()) {
-        const data = snapshot.data() as Record<string, unknown> | undefined
-
-        if (!snapshot.exists() || !data) {
-          throw new DeliveryActionError(
-            'delivery/not-found',
-            'One of these orders is no longer available.',
-          )
-        }
-
-        if (asText(data.partnerUid) !== uid) {
-          throw new DeliveryActionError(
-            'delivery/not-assigned',
-            'These orders are no longer offered to you. The list will refresh in a moment.',
-          )
-        }
-
-        if (
-          asText(data.batchId) !== batch.batchId ||
-          Math.round(asNumber(data.batchSize, 0)) !== batch.deliveries.length
-        ) {
-          throw new DeliveryActionError(
-            'delivery/invalid-batch',
-            'This batch changed before it could be rejected. Refresh the request list.',
-          )
-        }
-
-        assertAssigned(data, uid, now)
-
-        if (!batch.deliveries[index]) {
-          throw new DeliveryActionError(
-            'delivery/not-found',
-            'One of these orders is no longer available.',
-          )
-        }
-      }
-
-      for (const ref of refs) {
-        transaction.update(ref, {
-          partnerResponse: {
-            decision: 'rejected',
-            at: now,
-            ...(trimmedReason ? { reason: trimmedReason } : {}),
-          },
-          updatedAt: now,
-        })
-      }
-    })
-  } catch (error) {
-    throw firestoreError(error)
-  }
-}
-
-/** Records the partner's decline on the shared document for delivery_admin. */
 export async function rejectAssignedDelivery(
   uid: string,
   delivery: Delivery,
   reason = '',
 ): Promise<void> {
+  void uid
   try {
-    const firestore = requireDb()
-    const ref = deliveryRef(delivery)
-    const now = new Date().toISOString()
-
-    await runTransaction(firestore, async (transaction) => {
-      const snapshot = await transaction.get(ref)
-      const data = snapshot.data() as Record<string, unknown> | undefined
-
-      if (!snapshot.exists() || !data) {
-        throw new DeliveryActionError(
-          'delivery/not-found',
-          'This delivery is no longer available.',
-        )
-      }
-
-      assertAssigned(data, uid, now)
-
-      const trimmedReason = reason.trim().slice(0, 160)
-
-      transaction.update(ref, {
-        partnerResponse: {
-          decision: 'rejected',
-          at: now,
-          ...(trimmedReason ? { reason: trimmedReason } : {}),
-        },
-        updatedAt: now,
-      })
-    })
+    await requireDeliveryApi().rejectOffer(requireOfferId(delivery), reason)
+    refreshPartnerDeliveries()
   } catch (error) {
-    throw firestoreError(error)
+    throw apiFailure(error)
   }
 }
 
-/**
- * Moves the active delivery to its next milestone. Retrying after a successful
- * step is an idempotent no-op, so a flaky connection cannot skip or duplicate
- * a status event.
- */
+export async function rejectAssignedBatch(
+  uid: string,
+  deliveries: Delivery[],
+  reason = '',
+): Promise<void> {
+  void uid
+  try {
+    const api = requireDeliveryApi()
+    for (const delivery of deliveries) {
+      await api.rejectOffer(requireOfferId(delivery), reason)
+    }
+    refreshPartnerDeliveries()
+  } catch (error) {
+    throw apiFailure(error)
+  }
+}
+
 export async function advanceDeliveryStatus(
   uid: string,
   delivery: Delivery,
 ): Promise<void> {
+  void uid
+  const jobId = requireJobId(delivery)
+
   try {
-    const firestore = requireDb()
-    const ref = deliveryRef(delivery)
-    const target = nextDeliveryStatus(delivery.status)
-
-    if (!target || target === 'delivered') {
-      throw new DeliveryActionError(
-        'delivery/invalid-transition',
-        'This delivery cannot move further from here.',
-      )
-    }
-
-    const now = new Date().toISOString()
-
-    await runTransaction(firestore, async (transaction) => {
-      const snapshot = await transaction.get(ref)
-      const data = snapshot.data() as Record<string, unknown> | undefined
-
-      if (!snapshot.exists() || !data) {
-        throw new DeliveryActionError(
-          'delivery/not-found',
-          'This delivery is no longer available.',
-        )
-      }
-
-      const status = asStatus(data.status)
-
-      if (asText(data.partnerUid) !== uid) {
-        throw new DeliveryActionError(
-          'delivery/not-assigned',
-          'This delivery was reassigned to another partner.',
-        )
-      }
-
-      // The write already landed; a retry must not duplicate the event.
-      if (status === target) {
+    const api = requireDeliveryApi()
+    switch (delivery.status) {
+      case 'accepted':
+        await api.progress(jobId, 'PICKUP_ARRIVED')
+        refreshPartnerDeliveries()
         return
-      }
-
-      if (status !== delivery.status) {
+      case 'pickup_arrived':
+        await api.pickup(jobId)
+        refreshPartnerDeliveries()
+        return
+      case 'picked_up':
+        await api.progress(jobId, 'IN_TRANSIT')
+        refreshPartnerDeliveries()
+        return
+      case 'in_transit':
+        await api.progress(jobId, 'DROP_ARRIVED')
+        refreshPartnerDeliveries()
+        return
+      default:
         throw new DeliveryActionError(
           'delivery/invalid-transition',
-          'This delivery moved on while you were offline. Refresh to see the latest state.',
+          'This delivery cannot move further from here.',
         )
-      }
-
-      transaction.update(ref, {
-        status: target,
-        adminStatus: adminDeliveryStatus(target),
-        events: [...asEvents(data.events), { status: target, at: now }],
-        updatedAt: now,
-      })
-    })
+    }
   } catch (error) {
-    throw firestoreError(error)
+    throw apiFailure(error)
   }
 }
 
 /**
- * Verifies the delivery code shown in the buyer app and closes the job. The
- * buyer app writes `buyerOtp` when the order is placed; the legacy `dropOtp`
- * issued by delivery_admin is accepted only when that field is absent. The
- * development-only demo code is the last resort so the prototype can close
- * jobs. Returns false when the code does not match; nothing is written then.
+ * Completion is two backend calls: verify-code returns a short-lived token and
+ * complete consumes it. The four-digit code is never compared, stored or
+ * returned by this client, and the job is never written to Firestore here.
  */
 export async function completeDeliveryWithOtp(
   uid: string,
@@ -819,182 +548,76 @@ export async function completeDeliveryWithOtp(
   otp: string,
   proof: DeliveryCompletionProof = {},
 ): Promise<boolean> {
+  void uid
+  const jobId = requireJobId(delivery)
+
   try {
-    const firestore = requireDb()
-    const ref = deliveryRef(delivery)
-    const now = new Date().toISOString()
+    const api = requireDeliveryApi()
+    const verified = await api.verifyCode(jobId, otp.trim())
+    if (!verified.verificationToken) {
+      throw new DeliveryActionError(
+        'delivery/verification-unavailable',
+        'The delivery service did not issue a completion token.',
+      )
+    }
 
-    return await runTransaction(firestore, async (transaction) => {
-      const snapshot = await transaction.get(ref)
-      const data = snapshot.data() as Record<string, unknown> | undefined
-
-      if (!snapshot.exists() || !data) {
-        throw new DeliveryActionError(
-          'delivery/not-found',
-          'This delivery is no longer available.',
-        )
-      }
-
-      const status = asStatus(data.status)
-
-      if (asText(data.partnerUid) !== uid) {
-        throw new DeliveryActionError(
-          'delivery/not-assigned',
-          'This delivery was reassigned to another partner.',
-        )
-      }
-
-      // The completion already landed; a retry must not fail or duplicate it.
-      if (status === 'delivered') {
-        return true
-      }
-
-      if (status !== 'drop_arrived') {
-        throw new DeliveryActionError(
-          'delivery/invalid-transition',
-          'Reach the drop location before completing the delivery.',
-        )
-      }
-
-      // The buyer app's code is authoritative when present; the
-      // delivery_admin code stays as the compatibility fallback.
-      const buyerCode = asText(data.buyerOtp)
-      const expected = /^\d{4}$/.test(buyerCode)
-        ? buyerCode
-        : asText(data.dropOtp)
-      const entered = otp.trim()
-      const codeMatches = Boolean(expected) && entered === expected
-      const demoMatches =
-        demoDeliveryOtpEnabled && entered === demoDeliveryOtp
-      const usedDemoCode = demoMatches && !codeMatches
-
-      if (!codeMatches && !demoMatches) {
-        if (!expected) {
-          // Neither the buyer app nor the console supplied a code. Refuse to
-          // close the job without verification.
-          throw new DeliveryActionError(
-            'delivery/no-otp',
-            demoDeliveryOtpEnabled
-              ? 'No buyer delivery code is available for this order. Use the demo test code shown above or contact operations.'
-              : 'No buyer delivery code is available for this order. Contact operations to verify the drop and complete it.',
-          )
+    await api.complete(jobId, verified.verificationToken, {
+      recipientName: proof.recipientName,
+      note: proof.note,
+      latitude: proof.location?.latitude,
+      longitude: proof.location?.longitude,
+      ...(typeof proof.location?.accuracy === 'number'
+        ? { accuracy: proof.location.accuracy }
+        : {}),
+    })
+    refreshPartnerDeliveries()
+    return true
+  } catch (error) {
+    // A lost response after a successful completion must not surface as a
+    // failure. Re-read the gateway state; the job being delivered is the
+    // backend's idempotent success signal.
+    if (
+      error instanceof DeliveryApiError &&
+      (error.code === 'INVALID_TRANSITION' || error.code === 'ALREADY_DELIVERED')
+    ) {
+      try {
+        const job = await requireDeliveryApi().job(jobId)
+        if (job.status === 'DELIVERED') {
+          refreshPartnerDeliveries()
+          return true
         }
-
-        return false
+      } catch {
+        // Fall through to the original error.
       }
-
-      const handover: DeliveryProof = {
-        method: 'otp',
-        verifiedAt: now,
-        ...(usedDemoCode ? { demoOverride: true } : {}),
-      }
-      const recipientName = proof.recipientName?.trim()
-      const note = proof.note?.trim()
-
-      if (recipientName) {
-        handover.recipientName = recipientName.slice(0, 80)
-      }
-      if (note) {
-        handover.note = note.slice(0, 280)
-      }
-      if (
-        proof.location &&
-        Number.isFinite(proof.location.latitude) &&
-        Number.isFinite(proof.location.longitude)
-      ) {
-        handover.latitude = proof.location.latitude
-        handover.longitude = proof.location.longitude
-        handover.accuracy = proof.location.accuracy
-      }
-
-      transaction.update(ref, {
-        status: 'delivered',
-        adminStatus: adminDeliveryStatus('delivered'),
-        completedAt: now,
-        proof: handover,
-        events: [...asEvents(data.events), { status: 'delivered', at: now }],
-        updatedAt: now,
-      })
-
-      return true
-    })
-  } catch (error) {
-    throw firestoreError(error)
+    }
+    throw apiFailure(error)
   }
 }
 
-/** Cancels the active delivery with a reason, shared with delivery_admin. */
 export async function cancelActiveDelivery(
-  uid: string,
-  delivery: Delivery,
-  reason: string,
+  _uid: string,
+  _delivery: Delivery,
+  _reason = '',
 ): Promise<void> {
-  try {
-    const firestore = requireDb()
-    const ref = deliveryRef(delivery)
-    const now = new Date().toISOString()
-
-    await runTransaction(firestore, async (transaction) => {
-      const snapshot = await transaction.get(ref)
-      const data = snapshot.data() as Record<string, unknown> | undefined
-
-      if (!snapshot.exists() || !data) {
-        throw new DeliveryActionError(
-          'delivery/not-found',
-          'This delivery is no longer available.',
-        )
-      }
-
-      const status = asStatus(data.status)
-
-      if (asText(data.partnerUid) !== uid) {
-        throw new DeliveryActionError(
-          'delivery/not-assigned',
-          'This delivery was reassigned to another partner.',
-        )
-      }
-
-      if (status === 'cancelled') {
-        return
-      }
-
-      if (status === 'delivered' || status === 'assigned') {
-        throw new DeliveryActionError(
-          'delivery/invalid-transition',
-          'This delivery cannot be cancelled from its current state.',
-        )
-      }
-
-      transaction.update(ref, {
-        status: 'cancelled',
-        adminStatus: adminDeliveryStatus('cancelled'),
-        cancellationReason: reason,
-        completedAt: now,
-        events: [...asEvents(data.events), { status: 'cancelled', at: now }],
-        updatedAt: now,
-      })
-    })
-  } catch (error) {
-    throw firestoreError(error)
-  }
+  throw new DeliveryActionError(
+    'delivery/unavailable',
+    'Cancellation is handled by operations in this release. Contact support.',
+  )
 }
 
-/** Shares the partner's throttled GPS position on the active delivery. */
 export async function publishDeliveryLocation(
   delivery: Delivery,
   location: PartnerLocation,
 ): Promise<void> {
+  const jobId = requireJobId(delivery)
   try {
-    await updateDoc(deliveryRef(delivery), {
-      currentLocation: {
-        latitude: location.latitude,
-        longitude: location.longitude,
-        accuracy: location.accuracy,
-        updatedAt: location.updatedAt,
-      },
-      updatedAt: new Date().toISOString(),
+    await requireDeliveryApi().location(jobId, {
+      latitude: location.latitude,
+      longitude: location.longitude,
+      accuracy: location.accuracy,
+      capturedAt: location.updatedAt,
     })
   } catch (error) {
-    throw firestoreError(error)
+    throw apiFailure(error)
   }
 }

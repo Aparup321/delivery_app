@@ -4,8 +4,9 @@ import { useLanguage } from '../../context/language'
 import { Button } from '../common/Button'
 
 /**
- * Shows when an Administrator decision or a delivery lifecycle write could not
- * reach Firestore. The app keeps working locally, but the console may be stale.
+ * Shows when an Administrator decision or a delivery lifecycle call could not
+ * reach the DELIVERY service. The app keeps working locally, but the console
+ * may be stale.
  */
 export function LiveSyncBanner() {
   const {

@@ -8,7 +8,6 @@ import {
 } from 'react'
 import type { ReactNode } from 'react'
 import {
-  DEMO_PROOF_OTP,
   initialHistory,
   initialRequests,
 } from '../mock/deliveries'
@@ -241,7 +240,7 @@ function AppDataProvider({
   const accountPresenceRestoredRef = useRef(false)
   // Demo fixtures are the offline prototype's content. A live account starts
   // with empty lists so a brand-new number never sees demo data; real records
-  // arrive from Firestore.
+  // arrive from the DELIVERY gateway.
   const [notifications, setNotifications] = useState<AppNotification[]>(
     remoteEnabled ? [] : initialNotifications,
   )
@@ -914,10 +913,9 @@ function AppDataProvider({
     setLiveRetryToken((value) => value + 1)
   }, [])
 
-  // Live subscription to the deliveries assigned to this partner. Firestore
-  // rules limit the query to the signed-in UID, so assigned requests arrive
-  // without polling and no other partner's deliveries can appear here. The
-  // provider remounts per session UID, so demo sessions simply never start it.
+  // Live offers and jobs come from the DELIVERY `/v1` gateway. The client polls
+  // its read endpoints; no delivery state is read from Firestore here. The
+  // provider remounts per session UID, so demo sessions never start it.
   useEffect(() => {
     if (!remoteEnabled || !uid) {
       return
@@ -1086,7 +1084,7 @@ function AppDataProvider({
     return () => window.clearInterval(timer)
   }, [remoteEnabled, liveDeliveries])
 
-  // Live mode derives every list from Firestore; demo mode keeps the reducer.
+  // Live mode derives every list from the gateway; demo mode keeps the reducer.
   const requests = useMemo(() => {
     if (!remoteEnabled) {
       return demoDeliveries.requests
@@ -1456,22 +1454,13 @@ function AppDataProvider({
         return Promise.resolve(false)
       }
 
-      // Offline prototype (no Firebase session, or a device-only fallback):
-      // verify against the delivery's demo code locally.
+      // Offline demo mode has no backend and therefore no completion path.
+      // Production and preview builds complete only through the gateway.
       if (!uid || uid.startsWith('demo:')) {
-        if (delivery.status !== 'drop_arrived') {
-          return Promise.resolve(false)
-        }
-
-        if (
-          otp.trim() !==
-          (delivery.buyerOtp ?? delivery.dropOtp ?? DEMO_PROOF_OTP)
-        ) {
-          return Promise.resolve(false)
-        }
-
-        dispatch({ type: 'complete', at: new Date().toISOString() })
-        return Promise.resolve(true)
+        setDeliveryActionError(
+          'Delivery completion requires the DELIVERY service. Sign in to a live account.',
+        )
+        return Promise.resolve(false)
       }
 
       return runDeliveryAction('complete', delivery.id, () =>
@@ -1771,6 +1760,7 @@ function AppDataProvider({
     async (files: OnboardingFiles, options?: SubmitOnboardingOptions) => {
       const at = new Date().toISOString()
       const isDemoSession = !uid || uid.startsWith('demo:')
+      let referralSyncPending = false
 
       if (isDemoSession) {
         if (isFirebaseConfigured) {
@@ -1783,13 +1773,14 @@ function AppDataProvider({
           throw error
         }
       } else {
-        await savePartnerOnboarding({
+        const saved = await savePartnerOnboarding({
           uid,
           phone: phone ?? '',
           state: onboarding,
           files,
           skipUploads: options?.skipUploads,
         })
+        referralSyncPending = saved.referralSyncPending === true
       }
 
       setOnboarding((current) => ({
@@ -1803,6 +1794,8 @@ function AppDataProvider({
         suspensionReason: null,
         step: 0,
       }))
+
+      return { referralSyncPending }
     },
     [uid, phone, onboarding],
   )

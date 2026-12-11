@@ -22,10 +22,6 @@ import { DeliveryTimeline } from '../../components/deliveries/DeliveryTimeline'
 import { PaymentQr } from '../../components/deliveries/PaymentQr'
 import { PayoutUpiDialog } from '../../components/profile/PayoutUpiDialog'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
-import {
-  demoDeliveryOtp,
-  demoDeliveryOtpEnabled,
-} from '../../config/demoDelivery'
 import { useApp } from '../../context/app-store'
 import { useAuth } from '../../context/auth'
 import { useLanguage } from '../../context/language'
@@ -598,20 +594,16 @@ export function ActiveDeliveryPage() {
               <div className="mt-3">
                 <Input
                   label={t("Buyer's delivery code")}
+                  type="password"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={4}
                   placeholder={t('4-digit code')}
                   value={otp}
                   error={otpError ? t(otpError) : undefined}
-                  hint={
-                    demoDeliveryOtpEnabled
-                      ? t(
-                          'Demo build: use {code} to complete the delivery.',
-                          { code: demoDeliveryOtp },
-                        )
-                      : undefined
-                  }
+                  hint={t(
+                    'The delivery service verifies this code; it is not stored in this app.',
+                  )}
                   onChange={(event) => {
                     setOtp(event.target.value.replace(/\D/g, ''))
                     setOtpError('')
@@ -634,20 +626,6 @@ export function ActiveDeliveryPage() {
                   />
                 </div>
               </div>
-              {isLiveSession &&
-              !activeDelivery.buyerOtp &&
-              !activeDelivery.dropOtp ? (
-                <p
-                  role="status"
-                  className="mt-2 rounded-xl bg-warning-soft px-3 py-2 text-[11.5px] font-medium text-warning"
-                >
-                  {t(
-                    demoDeliveryOtpEnabled
-                      ? 'No buyer code has arrived yet. Use the demo code shown above for testing, or contact operations.'
-                      : 'No buyer code has arrived for this delivery. Contact operations to verify the drop and complete it.',
-                  )}
-                </p>
-              ) : null}
               <Button
                 className="mt-3"
                 fullWidth

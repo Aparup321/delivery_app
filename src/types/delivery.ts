@@ -55,6 +55,8 @@ export interface Delivery {
   id: string
   /** Actual Firestore document id; `id` may be a display label. */
   documentId?: string
+  /** Offer id used by the approved DELIVERY API for accept/reject. */
+  offerId?: string
   /** Shared Admin-created group for orders assigned as one run. */
   batchId?: string
   /** Number of orders the Admin assigned to this batch. */
@@ -80,16 +82,6 @@ export interface Delivery {
   expiresInSeconds?: number
   /** Absolute offer deadline from delivery_admin, when the admin set one. */
   expiresAt?: string
-  /**
-   * 4-digit completion code generated in the buyer app. This is the primary
-   * code the buyer shows the partner at handover.
-   */
-  buyerOtp?: string
-  /**
-   * Legacy delivery code issued by delivery_admin. Used only when the buyer
-   * app has not written `buyerOtp` for this order.
-   */
-  dropOtp?: string
   /** Set when this partner already declined the assigned request. */
   partnerResponse?: DeliveryPartnerResponse
   /** True for records written by delivery_admin rather than local demo data. */
