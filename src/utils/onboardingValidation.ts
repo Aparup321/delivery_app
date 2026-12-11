@@ -66,6 +66,12 @@ export function validateStep(step: number, state: OnboardingState): string {
       ) {
         return 'Pin your delivery address on the map.'
       }
+      if (
+        state.referredBySeller &&
+        (!state.referralShopId || !state.referralShopName?.trim())
+      ) {
+        return 'Verify the referred shop before continuing.'
+      }
       return ''
     case 1: {
       if (!/^\d{12}$/.test(state.documentNumbers.aadhaar)) {

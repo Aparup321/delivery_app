@@ -25,12 +25,17 @@ import { Button } from '../../components/common/Button'
 import { Card } from '../../components/common/Card'
 import { IconButton } from '../../components/common/IconButton'
 import { Input } from '../../components/common/Input'
+import { OptionButton } from '../../components/common/OptionButton'
 import { ProgressBar } from '../../components/common/ProgressBar'
 import { Spinner } from '../../components/common/Spinner'
 import { ScreenHeader } from '../../components/layout/ScreenHeader'
 import { useApp } from '../../context/app-store'
 import { useAuth } from '../../context/auth'
 import { useLanguage } from '../../context/language'
+import {
+  DeliveryApiError,
+  verifyReferralShop,
+} from '../../services/deliveryApi'
 import { onboardingSteps, trainingTopics } from '../../mock/onboarding'
 import type { TrainingTopic } from '../../mock/onboarding'
 import type {
@@ -69,6 +74,8 @@ const vehicleOptions: Array<{
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 const PHOTO_EDGE = 256
+
+type ReferralCheck = 'idle' | 'checking' | 'verified' | 'not-found' | 'error'
 
 /** Downscales an image file to a small square-safe data URL. */
 function createPhotoPreview(file: File): Promise<string> {
@@ -115,6 +122,7 @@ export function OnboardingPage() {
   const { t, locale } = useLanguage()
   const [error, setError] = useState('')
   const [errorCode, setErrorCode] = useState<string | null>(null)
+  const [referralSyncPending, setReferralSyncPending] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [canSubmitWithoutDocuments, setCanSubmitWithoutDocuments] =
@@ -124,6 +132,12 @@ export function OnboardingPage() {
   >({})
   const [openTopic, setOpenTopic] = useState<string | null>(null)
   const [videoTopic, setVideoTopic] = useState<TrainingTopic | null>(null)
+  const [referralCheck, setReferralCheck] = useState<ReferralCheck>(() =>
+    onboarding.referralShopId ? 'verified' : 'idle',
+  )
+  const [referralError, setReferralError] = useState('')
+  const isReferralVerified = Boolean(onboarding.referralShopId)
+  const referralRequestRef = useRef(0)
   const [videoSrc, setVideoSrc] = useState<string | null>(null)
   const videoDialogRef = useRef<HTMLDivElement>(null)
   useModalFocus(videoDialogRef, () => setVideoTopic(null), Boolean(videoTopic))
@@ -294,7 +308,8 @@ export function OnboardingPage() {
     setIsSubmitting(true)
 
     try {
-      await submitOnboarding(uploadFiles.current)
+      const result = await submitOnboarding(uploadFiles.current)
+      setReferralSyncPending(result.referralSyncPending)
     } catch (caught) {
       const code = getFirebaseErrorCode(caught)
       setErrorCode(code)
@@ -308,6 +323,46 @@ export function OnboardingPage() {
     }
   }
 
+  async function checkReferralShop() {
+    if (referralCheck === 'checking') return
+    const shopName = (onboarding.referralShopName ?? '').trim()
+    if (!shopName) {
+      setReferralCheck('idle')
+      setReferralError('')
+      return
+    }
+
+    setReferralCheck('checking')
+    setReferralError('')
+    const requestId = referralRequestRef.current + 1
+    referralRequestRef.current = requestId
+
+    try {
+      const result = await verifyReferralShop(shopName)
+      if (requestId !== referralRequestRef.current) return
+      if (result.exists && result.shopId) {
+        updateOnboarding({
+          referredBySeller: true,
+          referralShopId: result.shopId,
+          referralShopName: result.shopName ?? shopName,
+        })
+        setReferralCheck('verified')
+        return
+      }
+
+      updateOnboarding({ referralShopId: null, referralShopName: shopName })
+      setReferralCheck('not-found')
+    } catch (error) {
+      if (requestId !== referralRequestRef.current) return
+      setReferralCheck('error')
+      setReferralError(
+        error instanceof DeliveryApiError && error.status === 503
+          ? 'Shop verification is not configured yet. Try again later.'
+          : 'Could not verify the shop right now. Check the connection and retry.',
+      )
+    }
+  }
+
   async function handleSubmitWithoutDocuments() {
     setError('')
     setErrorCode(null)
@@ -315,7 +370,10 @@ export function OnboardingPage() {
     setIsSubmitting(true)
 
     try {
-      await submitOnboarding(uploadFiles.current, { skipUploads: true })
+      const result = await submitOnboarding(uploadFiles.current, {
+        skipUploads: true,
+      })
+      setReferralSyncPending(result.referralSyncPending)
     } catch (caught) {
       const code = getFirebaseErrorCode(caught)
       setErrorCode(code)
@@ -367,6 +425,14 @@ export function OnboardingPage() {
                 {t(applicationStatus.label)}
               </Badge>
             </div>
+
+            {referralSyncPending ? (
+              <p className="mt-4 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-left text-[11.5px] leading-relaxed text-ink">
+                {t(
+                  'Your seller referral is saved locally and will sync after the next backend update.',
+                )}
+              </p>
+            ) : null}
 
             <Button
               className="mt-5"
@@ -626,6 +692,133 @@ export function OnboardingPage() {
                   }
                 }}
               />
+
+              <div className="space-y-2 border-t border-line pt-3">
+                <p className="text-[12.5px] font-semibold text-ink">
+                  {t('Were you referred by a seller?')}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <OptionButton
+                    selected={!onboarding.referredBySeller}
+                    onClick={() => {
+                      referralRequestRef.current += 1
+                      updateOnboarding({
+                        referredBySeller: false,
+                        referralShopId: null,
+                        referralShopName: null,
+                      })
+                      setReferralCheck('idle')
+                      setReferralError('')
+                    }}
+                  >
+                    {t('No')}
+                  </OptionButton>
+                  <OptionButton
+                    selected={onboarding.referredBySeller}
+                    onClick={() => {
+                      updateOnboarding({ referredBySeller: true })
+                      setReferralCheck(
+                        onboarding.referralShopId ? 'verified' : 'idle',
+                      )
+                      setReferralError('')
+                    }}
+                  >
+                    {t('Yes')}
+                  </OptionButton>
+                </div>
+
+                {onboarding.referredBySeller ? (
+                  <div className="space-y-2">
+                    <Input
+                      label={t('Seller shop name')}
+                      required
+                      value={onboarding.referralShopName ?? ''}
+                      placeholder={t('Enter the shop name')}
+                      className={
+                        isReferralVerified
+                          ? 'border-success/60 bg-success-soft'
+                          : undefined
+                      }
+                      style={
+                        isReferralVerified
+                          ? { backgroundColor: 'var(--color-success-soft)' }
+                          : undefined
+                      }
+                      rightIcon={
+                        isReferralVerified ? (
+                          <Check
+                            className="size-4 text-success"
+                            aria-hidden="true"
+                          />
+                        ) : undefined
+                      }
+                      error={
+                        referralCheck === 'not-found'
+                          ? t('Shop is not existed')
+                          : undefined
+                      }
+                      hint={
+                        referralCheck === 'checking'
+                          ? t('Checking shop…')
+                          : isReferralVerified
+                            ? t('Shop verified')
+                            : undefined
+                      }
+                      readOnly={referralCheck === 'checking'}
+                      onChange={(event) => {
+                        referralRequestRef.current += 1
+                        updateOnboarding({
+                          referralShopId: null,
+                          referralShopName: event.target.value,
+                        })
+                        setReferralCheck('idle')
+                        setReferralError('')
+                      }}
+                      onBlur={() => {
+                        if (
+                          !isReferralVerified &&
+                          (onboarding.referralShopName ?? '').trim()
+                        ) {
+                          void checkReferralShop()
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          void checkReferralShop()
+                        }
+                      }}
+                    />
+                    {referralCheck === 'error' ? (
+                      <div
+                        role="alert"
+                        className="flex items-start justify-between gap-2 rounded-xl bg-danger-soft px-3 py-2"
+                      >
+                        <p className="text-[11.5px] leading-relaxed text-danger">
+                          {t(referralError)}
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void checkReferralShop()}
+                        >
+                          {t('Retry verification')}
+                        </Button>
+                      </div>
+                    ) : null}
+                    {!isReferralVerified &&
+                    referralCheck !== 'checking' ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void checkReferralShop()}
+                      >
+                        {t('Verify shop')}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </Card>
           </>
         ) : null}

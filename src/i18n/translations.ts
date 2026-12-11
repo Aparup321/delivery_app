@@ -338,10 +338,6 @@ const hindi: Record<string, string> = {
     'खरीदार डिलीवरी कोड दिखाने से पहले भुगतान के लिए इसे स्कैन कर सकता है।',
   "Buyer's delivery code": 'खरीदार का डिलीवरी कोड',
   '4-digit code': '4 अंकों का कोड',
-  'Demo build: use 4821 to complete the delivery.':
-    'डेमो बिल्ड: डिलीवरी पूरी करने के लिए 4821 इस्तेमाल करें।',
-  'Demo build: use {code} to complete the delivery.':
-    'डेमो बिल्ड: डिलीवरी पूरी करने के लिए {code} इस्तेमाल करें।',
   'No buyer code has arrived yet. Use the demo code shown above for testing, or contact operations.':
     'खरीदार का कोड अभी नहीं आया। परीक्षण के लिए ऊपर दिखाया गया डेमो कोड इस्तेमाल करें या संचालन टीम से संपर्क करें।',
   'Complete delivery': 'डिलीवरी पूरी करें',
@@ -550,6 +546,24 @@ const hindi: Record<string, string> = {
   'Status is demo data until the verification service is connected.':
     'सत्यापन सेवा जुड़ने तक स्थिति डेमो डेटा है।',
   'Partner Onboarding': 'पार्टनर ऑनबोर्डिंग',
+  Yes: 'हाँ',
+  No: 'नहीं',
+  'Were you referred by a seller?': 'क्या आपको किसी विक्रेता ने रेफर किया?',
+  'Seller shop name': 'विक्रेता की दुकान का नाम',
+  'Enter the shop name': 'दुकान का नाम दर्ज करें',
+  'Shop is not existed': 'दुकान मौजूद नहीं है',
+  'Checking shop…': 'दुकान जांची जा रही है…',
+  'Shop verified': 'दुकान सत्यापित',
+  'Could not verify the shop right now. Check the connection and retry.':
+    'अभी दुकान सत्यापित नहीं हो सकी। कनेक्शन जांचें और फिर कोशिश करें।',
+  'Shop verification is not configured yet. Try again later.':
+    'दुकान सत्यापन अभी कॉन्फ़िगर नहीं है। बाद में कोशिश करें।',
+  'Retry verification': 'सत्यापन दोबारा करें',
+  'Verify shop': 'दुकान सत्यापित करें',
+  'Your seller referral is saved locally and will sync after the next backend update.':
+    'आपका विक्रेता रेफरल इस डिवाइस पर सहेजा गया है और अगले बैकएंड अपडेट के बाद सिंक होगा।',
+  'Verify the referred shop before continuing.':
+    'आगे बढ़ने से पहले रेफर की गई दुकान सत्यापित करें।',
   '{percent}% complete': '{percent}% पूर्ण',
   'Step {step} of {total}': 'चरण {step} / {total}',
   Personal: 'व्यक्तिगत',
@@ -1272,10 +1286,6 @@ const bengali: Record<string, string> = {
     'ক্রেতা ডেলিভারি কোড দেখানোর আগে পেমেন্টের জন্য এটি স্ক্যান করতে পারেন।',
   "Buyer's delivery code": 'ক্রেতার ডেলিভারি কোড',
   '4-digit code': '৪ সংখ্যার কোড',
-  'Demo build: use 4821 to complete the delivery.':
-    'ডেমো বিল্ড: ডেলিভারি শেষ করতে 4821 ব্যবহার করুন।',
-  'Demo build: use {code} to complete the delivery.':
-    'ডেমো বিল্ড: ডেলিভারি শেষ করতে {code} ব্যবহার করুন।',
   'No buyer code has arrived yet. Use the demo code shown above for testing, or contact operations.':
     'ক্রেতার কোড এখনও আসেনি। পরীক্ষার জন্য উপরে দেখানো ডেমো কোড ব্যবহার করুন অথবা অপারেশনস দলের সাথে যোগাযোগ করুন।',
   'Complete delivery': 'ডেলিভারি সম্পন্ন করুন',
@@ -1484,6 +1494,24 @@ const bengali: Record<string, string> = {
   'Status is demo data until the verification service is connected.':
     'যাচাই পরিষেবা যুক্ত হওয়া পর্যন্ত স্ট্যাটাস ডেমো ডেটা।',
   'Partner Onboarding': 'পার্টনার অনবোর্ডিং',
+  Yes: 'হ্যাঁ',
+  No: 'না',
+  'Were you referred by a seller?': 'আপনাকে কি কোনো বিক্রেতা রেফার করেছেন?',
+  'Seller shop name': 'বিক্রেতার দোকানের নাম',
+  'Enter the shop name': 'দোকানের নাম লিখুন',
+  'Shop is not existed': 'দোকানটি নেই',
+  'Checking shop…': 'দোকান যাচাই করা হচ্ছে…',
+  'Shop verified': 'দোকান যাচাই হয়েছে',
+  'Could not verify the shop right now. Check the connection and retry.':
+    'এখন দোকান যাচাই করা যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।',
+  'Shop verification is not configured yet. Try again later.':
+    'দোকান যাচাই এখনও কনফিগার করা হয়নি। পরে আবার চেষ্টা করুন।',
+  'Retry verification': 'আবার যাচাই করুন',
+  'Verify shop': 'দোকান যাচাই করুন',
+  'Your seller referral is saved locally and will sync after the next backend update.':
+    'আপনার বিক্রেতা রেফারেল এই ডিভাইসে সংরক্ষিত আছে এবং পরবর্তী ব্যাকএন্ড আপডেটের পরে সিঙ্ক হবে।',
+  'Verify the referred shop before continuing.':
+    'এগিয়ে যাওয়ার আগে রেফার করা দোকান যাচাই করুন।',
   '{percent}% complete': '{percent}% সম্পূর্ণ',
   'Step {step} of {total}': 'ধাপ {step} / {total}',
   Personal: 'ব্যক্তিগত',
