@@ -80,6 +80,14 @@ service cloud.firestore {
         && (!data.keys().hasAny(['joinedOn'])
           || data.joinedOn == null
           || maxText(data.joinedOn, 20))
+        && (!data.keys().hasAny(['referredBySeller'])
+          || data.referredBySeller is bool)
+        && (!data.keys().hasAny(['referralShopId'])
+          || data.referralShopId == null
+          || maxText(data.referralShopId, 128))
+        && (!data.keys().hasAny(['referralShopName'])
+          || data.referralShopName == null
+          || maxText(data.referralShopName, 120))
         && (!data.keys().hasAny(['submittedAt'])
           || data.submittedAt == null
           || maxText(data.submittedAt, 40))
@@ -126,6 +134,7 @@ service cloud.firestore {
         'email', 'dateOfBirth', 'profilePhotoUrl', 'profilePhotoPath',
         'city', 'addressLine', 'pincode', 'addressLocation', 'upiId',
         'vehicleType', 'joinedOn',
+        'referredBySeller', 'referralShopId', 'referralShopName',
         'submittedAt', 'updatedAt', 'lastLocation',
         'lastLocationUpdatedAt', 'presenceUpdatedAt', 'isOnline', 'availability'
       ];
@@ -141,6 +150,7 @@ service cloud.firestore {
         'email', 'dateOfBirth', 'profilePhotoUrl', 'profilePhotoPath',
         'city', 'addressLine', 'pincode', 'addressLocation', 'upiId',
         'vehicleType',
+        'referredBySeller', 'referralShopId', 'referralShopName',
         'joinedOn', 'submittedAt', 'updatedAt', 'lastLocation',
         'lastLocationUpdatedAt', 'isOnline', 'status', 'applicationStatus',
         'statusUpdatedAt'
@@ -503,6 +513,9 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // The backend (Admin SDK) is the only writer allowed to mark a job
+    // delivered. Partner clients stop at drop_arrived and must call
+    // partnerVerifyDeliveryCode; direct delivered writes are denied here.
     function validDeliveryTransition(previous, next) {
       return next == previous
         || (previous == 'assigned' && next == 'accepted')
@@ -515,7 +528,7 @@ service cloud.firestore {
         || (previous == 'in_transit'
           && next in ['drop_arrived', 'cancelled'])
         || (previous == 'drop_arrived'
-          && next in ['delivered', 'cancelled']);
+          && next == 'cancelled');
     }
 
     // Fields the assigned partner may change on a delivery. Everything the

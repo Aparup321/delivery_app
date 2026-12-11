@@ -31,9 +31,26 @@ test('Firestore rules protect partner, KYC and admin-only data', async () => {
       phone: '+919000000001',
       status: 'pending',
       applicationStatus: 'submitted',
+      referredBySeller: true,
+      referralShopId: 'seller-shop-1',
+      referralShopName: 'Spice Villa',
       statusUpdatedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }))
+
+    await assertSucceeds(setDoc(doc(owner, 'partners', OWNER_UID), {
+      partnerId: OWNER_UID,
+      referredBySeller: false,
+      referralShopId: null,
+      referralShopName: null,
+      updatedAt: new Date().toISOString(),
+    }, { merge: true }))
+
+    await assertFails(setDoc(doc(owner, 'partners', OWNER_UID), {
+      partnerId: OWNER_UID,
+      referralUnapprovedField: 'nope',
+      updatedAt: new Date().toISOString(),
+    }, { merge: true }))
 
     await assert.rejects(() => getDoc(doc(other, 'partners', OWNER_UID)))
     await assertSucceeds(getDoc(doc(admin, 'partners', OWNER_UID)))
