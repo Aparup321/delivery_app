@@ -1,11 +1,5 @@
 import type { Delivery } from '../types/delivery'
 
-/**
- * Demo delivery code used to close a job in the prototype.
- * Replace with the customer-side code issued by the backend.
- */
-export const DEMO_PROOF_OTP = '4821'
-
 /** Delivery requests offered to the partner. */
 export const initialRequests: Delivery[] = [
   {
@@ -32,7 +26,7 @@ export const initialRequests: Delivery[] = [
     customerPhone: '+91 98301 22456',
     note: 'Call on arrival, gate 2.',
     requestedAt: '2026-11-04T10:12:00+05:30',
-    expiresInSeconds: 28,
+    expiresInSeconds: 115,
     status: 'assigned',
     events: [],
   },
@@ -59,7 +53,7 @@ export const initialRequests: Delivery[] = [
     customerName: 'Rahul Das',
     customerPhone: '+91 98311 77345',
     requestedAt: '2026-11-04T10:13:00+05:30',
-    expiresInSeconds: 34,
+    expiresInSeconds: 120,
     status: 'assigned',
     events: [],
   },
@@ -87,7 +81,7 @@ export const initialRequests: Delivery[] = [
     customerPhone: '+91 90071 55208',
     note: 'Fragile items in the bag.',
     requestedAt: '2026-11-04T10:14:00+05:30',
-    expiresInSeconds: 41,
+    expiresInSeconds: 125,
     status: 'assigned',
     events: [],
   },

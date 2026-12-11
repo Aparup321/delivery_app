@@ -6,7 +6,7 @@ import { Card } from '../common/Card'
 import { RejectOfferDialog } from './RejectOfferDialog'
 import { useLanguage } from '../../context/language'
 import type { Delivery } from '../../types/delivery'
-import { formatCurrency } from '../../utils/format'
+import { formatCountdown, formatCurrency } from '../../utils/format'
 
 export interface DeliveryRequestCardProps {
   delivery: Delivery
@@ -96,7 +96,7 @@ export function DeliveryRequestCard({
             <Clock3 className="size-3" aria-hidden="true" />
             {isFinished
               ? t('Expired')
-              : t('{count}s', { count: secondsLeft })}
+              : formatCountdown(secondsLeft)}
           </Badge>
         ) : null}
       </div>

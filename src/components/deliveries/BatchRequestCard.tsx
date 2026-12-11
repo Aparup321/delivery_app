@@ -7,7 +7,7 @@ import { RejectOfferDialog } from './RejectOfferDialog'
 import { useLanguage } from '../../context/language'
 import { useNow } from '../../hooks/useNow'
 import type { Delivery } from '../../types/delivery'
-import { formatCurrency } from '../../utils/format'
+import { formatCountdown, formatCurrency } from '../../utils/format'
 
 export interface BatchRequestCardProps {
   batchId: string
@@ -78,7 +78,7 @@ export function BatchRequestCard({
               <Clock3 className="size-3" aria-hidden="true" />
               {isFinished
                 ? t('Expired')
-                : t('{count}s', { count: secondsLeft })}
+                : formatCountdown(secondsLeft)}
             </Badge>
           ) : null}
         </div>

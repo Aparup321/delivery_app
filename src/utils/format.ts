@@ -3,6 +3,12 @@ export function formatCurrency(amount: number, locale = 'en-IN'): string {
   return `₹${amount.toLocaleString(locale)}`
 }
 
+/** Formats a remaining second count as m:ss, e.g. 2:00 or 0:09. */
+export function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds))
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`
+}
+
 /** Formats an ISO timestamp as a 12-hour time, e.g. 10:24 AM. */
 export function formatTime(iso: string, locale = 'en-IN'): string {
   return new Intl.DateTimeFormat(locale, {
