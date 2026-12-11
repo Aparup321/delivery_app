@@ -13,6 +13,9 @@ export const initialOnboarding: OnboardingState = {
   pincode: '',
   addressLocation: null,
   upiId: '',
+  referredBySeller: false,
+  referralShopId: null,
+  referralShopName: null,
   documentNumbers: {
     aadhaar: '',
     pan: '',

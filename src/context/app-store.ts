@@ -106,7 +106,7 @@ export interface AppContextValue {
   submitOnboarding: (
     files: OnboardingFiles,
     options?: SubmitOnboardingOptions,
-  ) => Promise<void>
+  ) => Promise<{ referralSyncPending: boolean }>
   /** Demo helper for moving the application through verification. */
   setApplicationStatus: (status: OnboardingStatus) => void
   /** Set when the live partner-document listener cannot reach Firestore. */

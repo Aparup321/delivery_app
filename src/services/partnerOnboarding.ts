@@ -18,6 +18,7 @@ import type {
   PartnerAccountStatus,
 } from '../types/onboarding'
 import type { VehicleType } from '../types/partner'
+import { getFirebaseErrorCode } from '../utils/firebaseError'
 
 const documentKeys: DocumentKey[] = [
   'aadhaar',
@@ -40,6 +41,8 @@ const vehicleTypes: VehicleType[] = ['foot', 'bicycle', 'scooter', 'bike']
 export interface SubmittedOnboarding {
   submittedAt: string
   statusUpdatedAt: string
+  /** True when the referral fields could not be persisted yet (rules pending). */
+  referralSyncPending?: boolean
 }
 
 /**
@@ -419,7 +422,8 @@ export async function savePartnerOnboarding({
     documents = buildDocumentRecordsWithoutUploads(state)
   }
 
-  await runTransaction(firestore, async (transaction) => {
+  async function writeApplication(includeReferral: boolean) {
+    await runTransaction(firestore, async (transaction) => {
     // Re-check inside the transaction so two submits, or a decision arriving
     // while files upload, cannot overwrite an Administrator's work.
     const latestPartner = await transaction.get(partnerRef)
@@ -454,6 +458,13 @@ export async function savePartnerOnboarding({
         updatedAt: submittedAt,
         upiId: state.upiId.trim().toLowerCase(),
         addressLocation: state.addressLocation,
+        ...(includeReferral
+          ? {
+              referredBySeller: state.referredBySeller,
+              referralShopId: state.referralShopId,
+              referralShopName: state.referralShopName,
+            }
+          : {}),
       },
       { merge: true },
     )
@@ -497,9 +508,22 @@ export async function savePartnerOnboarding({
       },
       { merge: true },
     )
-  })
+    })
+  }
 
-  return { submittedAt, statusUpdatedAt }
+  let referralSyncPending = false
+  try {
+    await writeApplication(true)
+  } catch (error) {
+    // The referral fields may not be in the deployed rules whitelist yet.
+    // Preserve the rest of the application; keep the referral in local state
+    // and let the operator resubmit after the next backend/rules update.
+    if (getFirebaseErrorCode(error) !== 'permission-denied') throw error
+    await writeApplication(false)
+    referralSyncPending = state.referredBySeller
+  }
+
+  return { submittedAt, statusUpdatedAt, referralSyncPending }
 }
 
 /**
@@ -608,6 +632,9 @@ export async function loadPartnerOnboarding(
           }
         : null,
     upiId: asString(partner.upiId),
+    referredBySeller: partner.referredBySeller === true,
+    referralShopId: asStringOrNull(partner.referralShopId),
+    referralShopName: asStringOrNull(partner.referralShopName),
     documentNumbers: {
       aadhaar: asString(documentNumbers.aadhaar),
       pan: asString(documentNumbers.pan),

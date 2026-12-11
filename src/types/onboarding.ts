@@ -71,6 +71,10 @@ export interface OnboardingState {
   addressLocation: OnboardingLocation | null
   /** Payout UPI ID. Replaces the old bank-account fields. */
   upiId: string
+  /** Seller referral captured on the personal step. */
+  referredBySeller: boolean
+  referralShopId: string | null
+  referralShopName: string | null
   /** Numbers printed on the Aadhaar and PAN, plus the licence entered with the vehicle. */
   documentNumbers: OnboardingDocumentNumbers
   documents: OnboardingDocuments
