@@ -38,10 +38,10 @@ does not already exist. **Do not invent backend endpoints.**
 
 **Phases 1–11 — partner app: complete. The Firebase demo-auth bridge and
 onboarding persistence are connected, and the admin-to-partner delivery loop is
-live: assigned offers arrive via `onSnapshot`, acceptance runs in a Firestore
-transaction, and the lifecycle plus GPS position update the shared `deliveries`
-document. Notifications are real events; earnings and support stay
-mock-driven.**
+live through the DELIVERY `/v1` gateway: offers, acceptance, lifecycle and GPS
+position go through backend-authorized endpoints; the gateway is the only
+writer of the shared delivery documents. Notifications are real events;
+earnings and support stay mock-driven.**
 
 What exists today:
 
@@ -62,10 +62,10 @@ What exists today:
 - Dashboard with online/offline availability, daily stats and live request
   preview; delivery requests with countdown, accept/reject; active delivery with
   timeline, route preview, status actions and issue reporting.
-- Live delivery flow with `delivery_admin`: assigned offers arrive through a
-  Firestore `onSnapshot` listener, acceptance runs in a transaction, every
-  lifecycle step writes to the shared `deliveries/{id}` document, and the
-  partner's GPS position is published to it while a job is active. The
+- Live delivery flow with `delivery_admin`: assigned offers arrive through the
+  DELIVERY `/v1` gateway, acceptance and every lifecycle step call
+  backend-authorized endpoints, and the partner's GPS position is published
+  through the gateway while a job is active. The
   active-delivery screen uses an interactive Leaflet + OpenStreetMap map with
   pickup, drop and partner markers, a planned pickup→drop route and a live
   approach route that re-routes after 500 m.
@@ -534,7 +534,10 @@ their service layer is added:
   manual review. The Personal step embeds a Leaflet address map: type a place
   for Photon suggestions, tap or drag the pin, or use the device location; the
   selection fills city/address/PIN and is stored as `addressLocation` (required).
-  The KYC
+  An optional seller-referral block asks Yes/No and verifies the shop name
+  through the DELIVERY gateway; the referral fields are written only when the
+  deployed rules allow them, otherwise submission falls back without them and
+  the success screen shows a local-sync notice. The KYC
   step collects the payout UPI ID instead of bank account/IFSC fields. Vehicle
   tiles (bike, scooter, bicycle, on foot), licence and
   registration fields are shared with the vehicle step. Draft progress is
@@ -583,15 +586,15 @@ their service layer is added:
   accepted order, with compact cards for a batch and the existing full card for
   one delivery. Accept/Reject is disabled while any delivery is active.
 - **Live delivery flow** — offers assigned in `delivery_admin` are written to
-  `deliveries/{deliveryId}` over the Firestore REST API (assignment
-  write-through, built from the console's audit events) and arrive in the
-  partner app through `subscribePartnerDeliveries` (`onSnapshot`, filtered to
-  the signed-in UID). Acceptance, rejection, every lifecycle step, OTP
-  completion and cancellation each run in a Firestore transaction in
-  `src/services/deliveryRequests.ts`, so duplicate acceptance is impossible and
-  retries are idempotent. Offer expiry, reassignment and cancellation surface
-  as actionable errors and refresh from the listener. Live accounts derive
-  requests, the active delivery and history entirely from Firestore; mock
+  `deliveries/{deliveryId}` by the backend and reach the partner app through
+  `subscribePartnerDeliveries` (`src/services/deliveryRequests.ts`), which polls
+  `GET /v1/partner/offers` and `GET /v1/partner/jobs`. Accept, reject, progress,
+  pickup, location and completion call the `/v1` gateway; the Partner client no
+  longer writes delivery state to Firestore, so duplicate acceptance, status
+  transitions and code verification are server-authoritative. Offer expiry,
+  reassignment and cancellation surface as actionable gateway errors and the
+  next poll refreshes the list. Live accounts derive requests, the active
+  delivery and history entirely from the gateway; mock
   deliveries stay behind the demo-session check in `AppProvider`.
 - **Active delivery** — accepted → pickup arrived → picked up → on the way → drop
   arrived → delivered, with per-stage primary actions. Batch orders share a
@@ -607,18 +610,17 @@ their service layer is added:
   opens Google Maps (`dir_action=navigate`) to the current leg, external
   turn-by-turn navigation per leg, customer contact, issue reporting, a live
   location-sharing status chip (with the last successful GPS update time), and
-  completion against the 4-digit `buyerOtp` generated in the buyer app (older
-  offers fall back to the console-issued `dropOtp`). The customer contact
+  completion against the 4-digit code through the `/v1` gateway
+  (`verify-code` returns a short-lived token; `complete` consumes it). The
+  customer contact
   card also opens a live **Message customer** chat
   (`deliveries/{id}/messages`, shared with the ordering apps) and a
   **Cancel delivery** reason list that cancels with a recorded reason and a
-  support ticket. Development builds
-  also accept the test-only delivery code `4821` (configurable with
-  `VITE_DEMO_DELIVERY_OTP`); production builds disable it unless the variable is
-  set explicitly, and the administrator code remains the primary check.
-  Completion can also carry a text recipient name, a short handover note and the
-  last GPS fix in `proof`; no media storage is required. Completed and cancelled
-  jobs move to history.
+  support ticket. The `/v1` gateway is the only completion authority; there
+  is no development code override and the client never compares the buyer
+  code. Completion can also carry a text recipient name, a short handover note
+  and the last GPS fix in `proof`; no media storage is required. Completed and
+  cancelled jobs move to history.
 - **GPS tracking** — `usePartnerTracking` wraps `watchPosition` while a
   delivery is active and publishes throttled fixes (≥25 m movement or one
   minute, accuracy ≤150 m) to `currentLocation` on the delivery document.
@@ -723,15 +725,12 @@ their service layer is added:
   from the console, not routing-engine figures. The public OpenStreetMap tile
   servers and the OSRM demo server are defaults, not SLA-backed services;
   `VITE_MAP_TILE_URL` and `VITE_ROUTE_API_BASE` exist for production services.
-- Delivery completion is verified against the buyer-app code (`buyerOtp`); an
-  offer with neither `buyerOtp` nor a legacy `dropOtp` cannot be completed and
-  the partner is told to contact operations. The demo code `4821` exists only
-  in development builds. The buyer app is not yet connected to the DELIVERY
-  Firebase project, so it cannot write `buyerOtp` until a bridge or a shared
-  project is set up. **The comparison still runs in the partner client:** the
-  deployed rules cannot verify a four-digit code, so completion is not
-  server-authoritative. A trusted server or an approved rules/backend change is
-  required; do not describe it as secure verification.
+- Delivery completion is server-authoritative through the `/v1` gateway:
+  `verify-code` validates the buyer code and returns a short-lived token;
+  `complete` consumes that token. The Partner client never compares, stores or
+  reads the code, and there is no `4821` override. A gateway that is not
+  deployed leaves the app in an explicit service-unavailable state rather than
+  falling back to Firestore.
 - Emergency contact and seller-referral fields are not implemented because the
   deployed rules whitelist (`submissionFields()` / `partnerAppFields()`) rejects
   them. Persisting them needs an approved rules deployment. The preferred
@@ -771,9 +770,10 @@ errors.
    online.
 2. Persist earnings, notifications and support tickets in the planned service
    layer (requests, history and the active delivery are already live).
-3. Replace the demo OTP fallback (`4821`) with the backend-issued delivery code
-   end to end, and add customer contact details to the console's offer when its
-   privacy review permits.
+3. Add the grouped-batch endpoint to the approved contract (the Partner UI is
+   preserved but batch accept currently calls the single-offer endpoint
+   sequentially), and add customer contact details to the console's offer when
+   its privacy review permits.
 4. Add support-mediated profile editing for email, address, vehicle and verified
    fields (name, mobile, KYC and bank).
 5. Design alignment for the remaining screens (history, support, profile).

@@ -9,6 +9,13 @@ support fixtures remain mock for the offline prototype only.
 
 ### Added
 
+- **Seller referral on onboarding.** The personal step gains a Yes/No referral
+  question and a gateway-verified shop name. `POST /v1/partner/referral/verify-shop`
+  is used through the existing `/v1` client (no direct NOMAD access); verified
+  IDs are stored in `referredBySeller`, `referralShopId` and
+  `referralShopName`. When the deployed rules reject the new fields, submission
+  retries without them and the success screen shows a local-sync notice. Offer
+  countdowns now render as `m:ss` and demo TTLs are ~2 minutes.
 - **DELIVERY project guard.** `src/firebase/config.ts` rejects the NOMAD
   project and any project other than `delivery-231a0`. An unsupported project
   falls back to the local demo and shows a blocking banner instead of silently
@@ -20,15 +27,16 @@ support fixtures remain mock for the offline prototype only.
 
 ### Changed
 
-- **Buyer-generated delivery code.** Delivery completion now verifies the
-  4-digit `buyerOtp` that the buyer app is expected to generate and store on
-  the delivery, with the console-issued `dropOtp` kept only as a fallback for
-  older offers. The active-delivery copy, errors and warnings now refer to the
-  buyer app instead of the customer. The development-only `4821` test override
-  and the demo login OTP `123456` are unchanged, and media uploads stay
-  bypassed (`mediaUploadsEnabled: false`). The buyer app currently runs on its
-  own Firebase project, so writing `buyerOtp` into the DELIVERY database needs
-  a bridge (or a shared-project rules addition) before the flow is end-to-end.
+- **Delivery execution through the `/v1` gateway.** Offers, accept/reject,
+  progress, pickup, location and completion now go through the DELIVERY
+  gateway; the partner client no longer reads or writes delivery state in
+  Firestore. Completion calls `verify-code` for a short-lived token and then
+  `complete`, which consumes it and marks the job delivered. The client never
+  compares, stores or displays the buyer code, and the development `4821`
+  override is removed. `VITE_DELIVERY_API_BASE_URL` is the gateway root (no
+  `/v1`); it defaults to the `deliveryApi` Cloud Function in `asia-south1`.
+  Batch acceptance still uses the UI grouping but calls the single-offer
+  endpoint sequentially because the first-release gateway has no batch route.
 
 ### Removed
 

@@ -10,11 +10,11 @@ stays a centered app column instead of stretching into a desktop dashboard.
 > **Status:** Phases 1–11 of the partner experience are complete, and the
 > admin-to-partner delivery loop (Phase 12) is now live. Firebase demo-auth
 > and onboarding persistence stay connected; delivery offers assigned from
-> `delivery_admin` arrive through a live Firestore listener (`onSnapshot`),
-> acceptance is atomic via a Firestore transaction, and the delivery
-> lifecycle — pickup, transit, drop and OTP completion — updates the shared
-> `deliveries/{id}` document the console reads. While a delivery is active the
-> app shares the partner's GPS position on that document (throttled by time
+> `delivery_admin` arrive through the DELIVERY `/v1` gateway, acceptance,
+> progress and completion run through backend-authorized endpoints, and the
+> gateway owns the shared `deliveries/{id}` document the console reads. While a
+> delivery is active the
+> app shares the partner's GPS position through the gateway (throttled by time
 > and movement), shown live on the console's tracking map. The active-delivery
 > screen uses an interactive Leaflet + OpenStreetMap map with pickup, drop and
 > partner markers plus OSRM route geometry; both tile and routing providers
@@ -76,14 +76,14 @@ material for the project and are not part of the deployed application.
 | Module | What it does | Status |
 | --- | --- | --- |
 | Authentication | Responsive sign-in/OTP with the brand hero retained on every width (fixed 480px on phones so the keyboard cannot reflow it), a smooth 220ms form-sheet lift on focus, an OTP back button that returns to the prefilled number field, mobile number + demo OTP (`123456`, the default until the OTP API lands), stable per-number Firebase demo account when configured, protected routes with redirect back, logout | Built (Firebase bridge) |
-| Onboarding | Five steps matching the design: personal, KYC & payout, vehicle, training, review. The first step starts with an English/Hindi/Bengali language selector and an address map with live search suggestions (tap/drag the pin or use the current location; the selection fills city/address/PIN; the pin is required). KYC collects document numbers and the payout UPI ID instead of bank details. Training has five short lesson modules, each with a 37-39 s portrait video (thumbnail opens a full-screen player; every module is narrated in Hindi with a music bed), a progress bar and completion on video end (the player closes and the module ticks itself; the Mark as complete button remains). This test build is text-only for documents: profile-photo and document uploads are hidden | Built (Firebase) |
+| Onboarding | Five steps matching the design: personal, KYC & payout, vehicle, training, review. The first step starts with an English/Hindi/Bengali language selector, an address map with live search suggestions (tap/drag the pin or use the current location; the selection fills city/address/PIN; the pin is required) and an optional seller referral with gateway-verified shop name. KYC collects document numbers and the payout UPI ID instead of bank details. Training has five short lesson modules, each with a 37-39 s portrait video (thumbnail opens a full-screen player; every module is narrated in Hindi with a music bed), a progress bar and completion on video end (the player closes and the module ticks itself; the Mark as complete button remains). This test build is text-only for documents: profile-photo and document uploads are hidden | Built (Firebase; referral fields await rules deployment) |
 | KYC & documents | Aadhaar, PAN, licence, RC and payout UPI ID as text for manual verification; no Storage dependency | Built (text-only test mode) |
 | Vehicle information | Bike, scooter, bicycle or on foot; model, colour, licence and registration where applicable | Built (Firebase) |
 | Training & approval | Training checklist and submitted-application status | Built (Firebase) |
 | Application status | Pending, submitted, under review, approved or rejected with a progress timeline and rejection/suspension reasons; decisions arrive live from `delivery_admin` | Built (Firebase + admin) |
 | Home dashboard | Light header with avatar, greeting, top-right light/dark toggle and notifications, availability switch, three headline stats, six quick actions and request preview | Built (live + demo fallback) |
-| Delivery requests | Assigned offers from `delivery_admin` arrive live (`onSnapshot`), with countdown, transactional accept/reject, a global sound/vibration alert, and expired-offer removal. Admin-grouped orders that share a `batchId` appear as one batch card and are accepted together (up to three orders); incomplete batches stay hidden | Built (Firebase; Admin batch publishing pending) |
-| Active delivery | One active order at a time from a batch switcher when multiple orders were accepted. Each order keeps its own map, **Go to map with live route** button, customer chat (`deliveries/{id}/messages`), cancellation flow, timeline, status actions, OTP and handover proof. Completed deliveries show the payout UPI QR; development builds also accept the test delivery code `4821` | Built (Firebase) |
+| Delivery requests | Offers arrive from the DELIVERY `/v1` gateway (`GET /v1/partner/offers`) on an 8-second refresh, with countdown, backend accept/reject, a global sound/vibration alert, and expired-offer removal. Existing batch grouping is preserved in the UI, but the first-release gateway has no grouped endpoint, so batch acceptance is sequential | Built (gateway; batch endpoint pending) |
+| Active delivery | One active order at a time from a batch switcher when multiple orders were accepted. Each order keeps its own map, **Go to map with live route** button, customer chat (`deliveries/{id}/messages`), cancellation flow, timeline, status actions and handover proof. Status, pickup, location and completion go through `/v1/partner/jobs/...`; completion uses a short-lived backend verification token and no client-side code comparison | Built (gateway; cancellation via operations) |
 | Map & tracking | Leaflet + OpenStreetMap markers for pickup, drop and the partner's GPS position; solid pickup→drop route plus a dotted live approach route that re-routes after 500 m; follow mode and configurable providers; route/geocode requests time out after 8 s; GPS fixes older than 2 min are labelled stale | Built (live) |
 | History | Search, status filter and delivery-level earnings; declined offers appear under Cancelled with a red badge and ₹0 earned; tap any row for full delivery details | Built (live + demo fallback) |
 | Earnings & payments | Today/week/month/year totals with a year picker for earlier years, a lifetime "Total earnings till now" card with a per-year breakdown, an animated Recharts trend and recent deliveries calculated from completed jobs; month uses 1-6, 7-12, 13-18, 19-24, 25-end buckets and the year view uses January–December bars; bars show hover amounts and open that bucket's statements; recent jobs open the delivery details sheet; a withdrawal flow lets the partner enter an editable UPI ID, confirm a demo phone OTP and track the request live (one request id is reused across retries; an operations ticket is raised at High priority and credit is promised within 24 hours); payouts/incentives remain demo/empty | Built (live withdrawals; demo payouts) |
@@ -119,13 +119,14 @@ not be treated as production authentication.
 The Firebase phone-SMS code path (`sendPhoneOtp` / `confirmPhoneOtp`) stays in
 `src/services/auth.ts` for when the OTP API integration begins.
 
-**Delivery completion demo code.** Development builds accept **`4821`** in the
-active-delivery code field as a test override, even when the buyer app supplied
-a different `buyerOtp` or `delivery_admin` issued a legacy `dropOtp`. The real
-code is still checked first, and a completion made with the demo code is marked
-`proof.demoOverride: true`. Production builds disable the override unless
-`VITE_DEMO_DELIVERY_OTP=4821` is set at build time; leave it empty for a real
-deployment. The hint is shown only while the override is enabled.
+**Delivery completion via the `/v1` gateway.** The Partner app calls
+`POST /v1/partner/jobs/{id}/verify-code` with the buyer-provided code and then
+`POST /v1/partner/jobs/{id}/complete` with the short-lived `verificationToken`
+and handover proof. The code is never stored, displayed after entry, or
+compared in the client; the gateway marks the delivery delivered. There is no
+development code override. `VITE_DELIVERY_API_BASE_URL` points at the gateway
+root (no `/v1`) and defaults to the `deliveryApi` Cloud Function in
+`asia-south1`.
 
 ## 4. Technology stack
 
@@ -491,13 +492,19 @@ falls back to the local demo and shows a blocking banner on signed-in screens.
 | Area | Status |
 | --- | --- |
 | Partner auth, profile, onboarding, KYC status, vehicle, training | Connected to `partners`, `partner_documents`, `vehicles`, `training_progress` |
-| Offers, accept/reject, single and batch assignments, progress, tracking, history | Connected to `deliveries` |
+| Offers, accept/reject, single and batch assignments, progress, tracking, history | Through the DELIVERY `/v1` gateway (`partner/offers`, `partner/jobs`); no delivery reads from Firestore |
 | Live notifications, support tickets, withdrawals | Connected (`notifications`, `support_tickets`, `payments`) |
 | Earnings totals and yearly chart | Derived from completed `deliveries`; payouts/incentives remain demo/empty |
 | Profile photo and KYC files | Uploads deliberately bypassed (`mediaUploadsEnabled: false`) |
 | Onboarding completion percentage | Computed locally from persisted onboarding fields |
 | Emergency contact | **Blocked:** the deployed `firestore.rules` whitelist (`submissionFields()` / `partnerAppFields()`) has no such field; adding it needs an approved rules deployment |
-| Buyer-code completion | **Not server-authoritative** in this repo: the partner client compares `buyerOtp`/legacy `dropOtp` inside a Firestore transaction. Firestore rules cannot verify a code, so a modified client could mark a delivery delivered. A trusted server/rules change is required; no new backend is added here |
+| Buyer-code completion | **Server-authoritative through the `/v1` gateway:** `verify-code` checks the code and returns a short-lived token; `complete` consumes the token. The Partner client never receives, compares or stores the code |
+
+**Gateway availability:** the configured `deliveryApi` Cloud Function URL
+returned HTTP 404 when probed on 10 December 2026, so it is not deployed yet.
+With the default URL, live delivery screens show a service-unavailable banner
+instead of demo data; no Firestore fallback is used. Set
+`VITE_DELIVERY_API_BASE_URL` once the gateway is deployed.
 
 ### Administrator actions from delivery_admin
 
@@ -535,9 +542,10 @@ administrator account is recreated, then redeploy the rules.
 ### Live delivery and location sharing
 
 Deliveries assigned from `delivery_admin` land in the shared
-`deliveries/{deliveryId}` collection and reach the partner through a live
-`onSnapshot` subscription (`src/services/deliveryRequests.ts`) filtered to the
-signed-in UID — no polling and no refresh. The console's assignment
+`deliveries/{deliveryId}` collection and reach the partner through the DELIVERY
+`/v1` gateway (`GET /v1/partner/offers` and `GET /v1/partner/jobs`), polled
+every 8 seconds by `src/services/deliveryRequests.ts`. The partner client does
+not read delivery state from Firestore. The console's assignment
 write-through publishes each offer with:
 
 - identifiers (`deliveryId`, `displayId`) and the partner's name, vehicle type
@@ -546,9 +554,8 @@ write-through publishes each offer with:
   app's Firebase Auth UID) that lets the customer join the delivery chat;
 - category, pickup and destination names, addresses and coordinates;
 - distance, ETA, earnings, item count, payment mode and handling notes;
-- the buyer-app completion code (`buyerOtp`, a 4-digit string generated in the
-  buyer app) and, for older offers, the legacy 4-digit `dropOtp`; plus an
-  absolute `expiresAt` response window (the console's offer timeout);
+- the completion-code **status** only (issued/version/expiry/attempts), never the
+  plaintext code, plus an absolute `expiresAt` response window;
 - status `assigned` plus the title-case `adminStatus` (`Pending`);
 - optional batch fields: `batchId`, `batchSize` and `batchSequence`. The Admin
   App must publish every child order with the same `batchId` and the exact
@@ -576,11 +583,9 @@ a transaction with a timestamped `events` entry, so retries are idempotent and
 the console sees progress within seconds. Rejecting an offer asks for a short
 text reason and records it in `partnerResponse` without changing the status;
 cancelling records a reason.
-Delivery completes only when the code the buyer shows from their app matches
-the `buyerOtp` stored on the delivery. Offers that have no `buyerOtp` fall back
-to the legacy `dropOtp` the console issued with the assignment. Development
-builds keep the test-only `4821` override; production refuses to close a job
-with no code and tells the partner to contact operations. The same
+Delivery completes through the gateway: `verify-code` returns a short-lived
+verification token, `complete` consumes it and marks the job delivered. The
+code is never compared in the client and there is no demo override. The same
 completion can carry text-only handover details (recipient name, short note)
 and the last GPS fix, stored in `proof`; no photo, signature image or audio is
 required.
@@ -737,12 +742,11 @@ old `src/mock/partner.ts` fixture was removed; Profile renders the onboarding
 record and the session.
 Distance and ETA for console-assigned deliveries are the estimates the console
 computes from service-area coordinates (approximate, not routing-engine
-figures). The delivery code is generated in the buyer app and stored as
-`buyerOtp` on the delivery; older offers fall back to the console-issued
-`dropOtp`. The buyer app currently runs on its own Firebase project, so a
-bridge (or a shared-project rules change) is still required before it can write
-`buyerOtp` into the DELIVERY database. No earnings, payout or payment
-collection is written by this integration.
+figures). Delivery completion is handled entirely by the DELIVERY `/v1`
+gateway: the client sends the buyer code to `verify-code`, receives a
+short-lived token, and sends only that token to `complete`. No code is stored or
+compared in the client. No earnings, payout or payment collection is written by
+this integration.
 
 > **Security:** Vite embeds every `VITE_*` value in the browser bundle.
 > `.env.local` keeps the values out of Git, not out of the browser. Firebase Web
